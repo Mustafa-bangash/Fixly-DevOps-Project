@@ -1,0 +1,1453 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  maintenancePreferences MaintenancePreference[]
+  maintenanceCycles MaintenanceCycle[]
+ caseNotificationDeliveries CaseNotificationDelivery[]
+ complaints Complaint[] @relation("ComplaintOwner")
+ reportedComplaints Complaint[] @relation("ComplaintTarget")
+ complaintEvidence ComplaintEvidence[]
+ complaintEvents ComplaintEvent[]
+  adminStaff      AdminStaff?
+  id              String   @id @default(uuid())
+  role            Role
+  fullName        String
+  email           String   @unique
+  phone           String   @unique
+  passwordHash    String
+  tokenVersion    Int      @default(0)
+  isVerified      Boolean  @default(false)
+  customerRestricted Boolean @default(false)
+  customerSuspended Boolean @default(false)
+  providerModerationState ProviderModerationState @default(ACTIVE)
+  providerModerationRevision Int @default(0)
+  providerRestrictedBeforeSuspension Boolean @default(false)
+  providerStateBeforeDeactivation ProviderModerationState?
+  providerPeerSanctionedAt DateTime? @db.Timestamptz(6)
+  providerLocationEpoch Int @default(0)
+  profilePhotoUrl String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customerProfile         CustomerProfile?
+  providerProfile         ProviderProfile?
+  repairRequests          RepairRequest[]
+  jobs                    Job[]
+  messages                Message[]
+  conversationsAsCustomer Conversation[]        @relation("ConversationCustomer")
+  ratingsGiven            Rating[]
+  repairHistory           RepairHistory[]
+  warrantyClaims          WarrantyClaim[]
+  revisitProposals WarrantyRevisitProposal[] @relation("RevisitProposer")
+  revisitResponses WarrantyRevisitProposal[] @relation("RevisitResponder")
+  revisitActions WarrantyRevisitAction[]
+  warrantyRepairActions WarrantyRepairAction[]
+  warrantyDisputesRaised WarrantyDispute[] @relation("WarrantyDisputeCustomer")
+  warrantyDisputesAssigned WarrantyDispute[] @relation("WarrantyDisputeProvider")
+  repeatProblemFlags      RepeatProblemFlag[]
+  maintenanceReminders    MaintenanceReminder[]
+  notifications           Notification[]
+  disputesRaised          Dispute[]
+  otpCodes                OtpCode[]
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+model CustomerProfile {
+  userId           String  @id
+  user             User    @relation(fields: [userId], references: [id])
+  savedAddressText String?
+  savedLatitude    Float?
+  savedLongitude   Float?
+}
+
+model ProviderProfile {
+  userId             String   @id
+  user               User     @relation(fields: [userId], references: [id])
+  bio                String?
+  workingRadiusKm    Int?
+  serviceCity        String?
+  serviceAreas       String[] @default([])
+  isVerified         Boolean  @default(false)
+  professionallyApprovedBy String?
+  professionallyApprovedAt DateTime?
+  approvalHistory ProviderApprovalAudit[]
+  peerSkillAssessments ProviderSkillAssessment[] @relation("SkillAssessmentPeer")
+  reliabilityScore   Float    @default(0)
+  completedJobsCount Int      @default(0)
+  cancelledJobsCount Int      @default(0)
+  baseLatitude       Float?
+  baseLongitude      Float?
+
+  skills          ProviderSkill[]
+  bids            Bid[]
+  jobs            Job[]
+  ratingsReceived Rating[]
+  broadcasts      RequestBroadcast[]
+  conversations   Conversation[]
+  documents       ProviderDocument[]
+  verificationState ProviderVerificationState?
+  documentReviewHistory ProviderDocumentReviewAudit[]
+  interview       ProviderInterview?
+  peerInterviews  ProviderInterview[] @relation("ProviderInterviewPeer")
+  interviewHistory ProviderInterviewAudit[]
+}
+
+model ServiceCategory {
+  maintenanceSourceRules MaintenanceRule[] @relation("MaintenanceSourceCategory")
+  maintenanceTargetRules MaintenanceRule[] @relation("MaintenanceTargetCategory")
+  id                            String  @id @default(uuid())
+  name                          String  @unique
+  description                   String?
+  defaultReminderIntervalMonths Int?
+  peakSeasonStartMonth          Int?
+  status                        ServiceCatalogStatus @default(ACTIVE)
+  revision                      Int                  @default(1)
+  seedKey                       String?              @unique
+  subcategories                 ServiceSubcategory[]
+
+  providerSkills               ProviderSkill[]
+  repairRequests               RepairRequest[]
+  repairHistoryEntries         RepairHistory[]
+  repeatProblemRecommendations RepeatProblemRecommendation[]
+  repeatProblemFlags           RepeatProblemFlag[]
+  maintenanceReminders         MaintenanceReminder[]
+}
+
+enum ServiceCatalogStatus {
+  ACTIVE
+  DISABLED
+  ARCHIVED
+}
+
+model ServiceSubcategory {
+  maintenanceSourceRules MaintenanceRule[] @relation("MaintenanceSourceService")
+  maintenanceTargetRules MaintenanceRule[] @relation("MaintenanceTargetService")
+  id             String               @id @default(uuid())
+  categoryId     String
+  category       ServiceCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  name           String
+  description    String?
+  status         ServiceCatalogStatus @default(ACTIVE)
+  revision       Int                  @default(1)
+  repairRequests RepairRequest[]
+
+  @@unique([categoryId, id])
+}
+
+model ServiceCatalogAudit {
+  id         BigInt   @id @default(autoincrement())
+  entityType String
+  entityId   String
+  actor      String
+  action     String
+  reason     String
+  before     Json?
+  after      Json
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, id])
+}
+
+model ProviderSkill {
+  id                 String             @id @default(uuid())
+  providerId         String
+  provider           ProviderProfile    @relation(fields: [providerId], references: [userId])
+  categoryId         String
+  category           ServiceCategory    @relation(fields: [categoryId], references: [id])
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationDocUrl String?
+  reviewedBy         String?
+  reviewedAt         DateTime?
+
+  removedAt DateTime?
+  rejectionReason String?
+  reviewRevision Int @default(1)
+  assessmentRequired Boolean @default(false)
+  assessment ProviderSkillAssessment?
+  approvalHistory ProviderApprovalAudit[]
+
+  @@unique([providerId, categoryId])
+}
+
+model ProviderSkillAssessment {
+  peerAppointmentAt DateTime? @db.Timestamptz(6)
+  id String @id @default(uuid())
+  skillId String @unique
+  skill ProviderSkill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  scheduledAt DateTime?
+  meetingUrl String?
+  status ProviderSkillAssessmentStatus @default(PENDING)
+  adminInterviewerId String?
+  adminInterviewer AdminStaff? @relation(fields: [adminInterviewerId], references: [userId], onDelete: Restrict)
+  providerInterviewerId String?
+  providerInterviewer ProviderProfile? @relation("SkillAssessmentPeer", fields: [providerInterviewerId], references: [userId], onDelete: Restrict)
+  revision Int @default(1)
+  attempt Int @default(1)
+  notes String?
+  reviewedBy String?
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([adminInterviewerId])
+  @@index([providerInterviewerId])
+}
+
+model ProviderApprovalAudit {
+  id String @id
+  providerId String
+  provider ProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Restrict, onUpdate: NoAction)
+  skillId String?
+  skill ProviderSkill? @relation(fields: [skillId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  action String
+  reason String?
+  adminStaffId String
+  adminEmail String
+  previous Json?
+  current Json
+  createdAt DateTime
+
+  @@index([providerId, createdAt, id])
+  @@index([skillId])
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProviderDocumentType {
+  CNIC_FRONT
+  CNIC_BACK
+  POLICE_VERIFICATION_CERTIFICATE
+}
+
+enum ProviderDocumentStatus {
+  PENDING
+  APPROVED
+  CORRECTION_REQUIRED
+}
+
+enum ProviderDocumentReviewAction {
+  DOCUMENT_APPROVED
+  CORRECTION_REQUESTED
+  UPLOADS_UNBLOCKED
+}
+
+enum ProviderSkillAssessmentStatus {
+  PENDING
+  SCHEDULED
+  PASS
+  FAIL
+  CANCELLED
+}
+
+enum ProviderInterviewStatus {
+  PENDING
+  SCHEDULED
+  PASS
+  FAIL
+}
+
+model ProviderDocument {
+  id               String                        @id @default(uuid())
+  providerId       String
+  provider         ProviderProfile               @relation(fields: [providerId], references: [userId])
+  documentType     ProviderDocumentType
+  publicId         String
+  status           ProviderDocumentStatus        @default(PENDING)
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  correctionReason String?
+  resourceType     String
+  format           String?
+  createdAt        DateTime                      @default(now())
+  updatedAt        DateTime                      @updatedAt
+  reviewHistory    ProviderDocumentReviewAudit[]
+
+  @@unique([providerId, documentType])
+  @@index([publicId, resourceType])
+}
+
+model ProviderVerificationState {
+  providerId             String          @id
+  provider               ProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  activeCorrectionCount   Int             @default(0)
+  documentUploadsBlocked Boolean         @default(false)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  blockedAt              DateTime?
+}
+
+model ProviderDocumentReviewAudit {
+  id           String                       @id @default(uuid())
+  providerId   String
+  provider     ProviderProfile              @relation(fields: [providerId], references: [userId], onDelete: Restrict)
+  documentId   String?
+  document     ProviderDocument?            @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  action       ProviderDocumentReviewAction
+  reason       String?
+  adminStaffId String
+  adminEmail   String
+  createdAt    DateTime                     @default(now())
+
+  @@index([providerId, createdAt, id])
+  @@index([documentId])
+}
+
+model ProviderInterview {
+  peerAppointmentAt DateTime? @db.Timestamptz(6)
+  id          String                  @id @default(uuid())
+  providerId  String                  @unique
+  provider    ProviderProfile         @relation(fields: [providerId], references: [userId])
+  scheduledAt DateTime?
+  meetingUrl  String?
+  status      ProviderInterviewStatus @default(PENDING)
+  adminInterviewerId String?
+  adminInterviewer AdminStaff? @relation(fields: [adminInterviewerId], references: [userId], onDelete: Restrict)
+  providerInterviewerId String?
+  providerInterviewer ProviderProfile? @relation("ProviderInterviewPeer", fields: [providerInterviewerId], references: [userId], onDelete: Restrict)
+  revision    Int @default(1)
+  attempt     Int @default(1)
+  notes       String?
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  @@index([adminInterviewerId])
+  @@index([providerInterviewerId])
+}
+
+enum ProviderInterviewAuditAction {
+  SCHEDULED
+  RETRIED
+  RESCHEDULED
+  RESULT_RECORDED
+}
+
+model ProviderInterviewAudit {
+  id           String                       @id
+  providerId   String
+  provider     ProviderProfile              @relation(fields: [providerId], references: [userId], onDelete: Restrict, onUpdate: NoAction)
+  action       ProviderInterviewAuditAction
+  reason       String?
+  adminStaffId String
+  adminEmail   String
+  previous     Json?
+  current      Json
+  createdAt    DateTime
+
+  @@index([providerId, createdAt, id])
+}
+
+model RepairRequest {
+  id            String          @id @default(uuid())
+  customerId    String
+  customer      User            @relation(fields: [customerId], references: [id])
+  categoryId    String
+  category      ServiceCategory @relation(fields: [categoryId], references: [id])
+  subcategoryId String?
+  subcategory   ServiceSubcategory? @relation(fields: [categoryId, subcategoryId], references: [categoryId, id], onDelete: Restrict, onUpdate: Restrict)
+  categoryNameSnapshot    String?
+  subcategoryNameSnapshot String?
+  description   String
+  isComplexJob  Boolean         @default(false)
+  isEmergency   Boolean         @default(false)
+  emergencyType EmergencyType?
+  latitude      Float?
+  longitude     Float?
+  status        RequestStatus   @default(DRAFT)
+  createdAt     DateTime        @default(now())
+
+  media         RequestMedia[]
+  bids          Bid[]
+  job           Job?
+  broadcasts    RequestBroadcast[]
+  conversations Conversation[]
+
+  // Service location
+  serviceArea     String?
+  detailedAddress String?
+  landmark        String?
+  locationSource  ServiceLocationSource?
+
+  // Draft lifecycle
+  lastActivityAt DateTime  @default(now())
+  submittedAt    DateTime?
+
+  // Bidding schedule
+  biddingDurationMinutes Int?
+  biddingDeadline        DateTime?
+
+  @@index([status, categoryId])
+  @@index([categoryId, subcategoryId])
+  @@index([customerId])
+  @@index([status, lastActivityAt])
+  @@index([status, biddingDeadline])
+}
+
+enum ServiceLocationSource {
+  MANUAL
+  MAP_PIN
+  GPS
+}
+
+enum EmergencyType {
+  GAS_LEAK
+  ELECTRICAL_SPARK
+  FLOODING
+}
+
+enum RequestStatus {
+  DRAFT
+  OPEN
+  BIDDING_CLOSED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+model RequestMedia {
+  id        String        @id @default(uuid())
+  publicId  String?
+  requestId String
+  request   RepairRequest @relation(fields: [requestId], references: [id])
+  mediaType MediaType
+  fileUrl   String
+  stage     MediaStage
+  createdAt DateTime      @default(now())
+
+  cleanupStatus    MediaCleanupStatus @default(NOT_REQUIRED)
+  cleanupAttempts  Int                @default(0)
+  cleanupLastError String?
+  cleanupRetryAt   DateTime?
+
+  @@index([cleanupStatus, cleanupRetryAt])
+}
+
+enum MediaCleanupStatus {
+  NOT_REQUIRED
+  PENDING
+  FAILED
+}
+
+enum MediaType {
+  PHOTO
+  VIDEO
+}
+
+enum MediaStage {
+  CLAIM
+  BEFORE
+  AFTER
+}
+
+model Bid {
+  id         String          @id @default(uuid())
+  requestId  String
+  request    RepairRequest   @relation(fields: [requestId], references: [id])
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [userId])
+  price      Decimal
+  warrantyDays Int @default(0)
+  etaMinutes Int?
+  note       String?
+  status     BidStatus       @default(PENDING)
+  createdAt  DateTime        @default(now())
+
+  job Job?
+
+  // The SQL migration enforces a unique request/provider pair for PENDING bids.
+  @@index([requestId])
+  @@index([providerId])
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Job {
+  maintenanceCycles MaintenanceCycle[]
+  id               String          @id @default(uuid())
+  requestId        String          @unique
+  request          RepairRequest   @relation(fields: [requestId], references: [id])
+  acceptedBidId    String          @unique
+  acceptedBid      Bid             @relation(fields: [acceptedBidId], references: [id])
+  customerId       String
+  customer         User            @relation(fields: [customerId], references: [id])
+  providerId       String
+  provider         ProviderProfile @relation(fields: [providerId], references: [userId])
+  status           JobStatus       @default(CONFIRMED)
+  confirmedAt      DateTime        @default(now())
+  startedAt        DateTime?
+  completedAt      DateTime?
+  journeyStage     JobJourneyStage?
+  journeyStartedAt DateTime?
+  arrivedAt        DateTime?
+  identityDecidedAt DateTime?
+  serviceOutcome   ServiceOutcome?
+  outcomeReportedAt DateTime?
+  warrantyDays Int @default(0)
+  warrantyActivatedAt DateTime? @db.Timestamptz(3)
+  warrantyExpiresAt DateTime? @db.Timestamptz(3)
+  followUpSentAt   DateTime?
+  followUpResolved Boolean?
+
+  repairEvidence RepairEvidence[]
+  liveLocations BookingLiveLocation[]
+  locationPings ProviderLocationPing[]
+  messages      Message[]
+  rating        Rating?
+  reviewUploads ReviewUpload[]
+  repairHistory RepairHistory?
+  warranty      Warranty?
+  payment       Payment?
+  disputes      Dispute[]
+
+  @@index([customerId])
+  @@index([providerId])
+  @@index([status])
+}
+
+model RepairEvidence {
+  id              String               @id @default(uuid())
+  jobId           String
+  job             Job                  @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  stage           MediaStage
+  state           RepairEvidenceState  @default(UPLOADING)
+  submissionKey   String
+  payloadHash     String
+  description     String
+  formats         String[]
+  createdAt       DateTime             @default(now())
+  finalizedAt     DateTime?
+  cleanupAt       DateTime?
+  claim WarrantyClaim?
+
+  @@index([jobId, stage])
+  @@index([cleanupAt])
+}
+
+enum RepairEvidenceState {
+  UPLOADING
+  CLEANUP
+  FINALIZED
+}
+
+enum ServiceOutcome {
+  RESOLVED
+  PARTIALLY_RESOLVED
+  UNRESOLVED
+}
+
+enum JobJourneyStage {
+  CONFIRMED
+  ON_THE_WAY
+  ARRIVED
+  IDENTITY_CONFIRMED
+  IDENTITY_MISMATCH
+  SERVICE_OUTCOME
+}
+
+enum JobStatus {
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  DISPUTED
+}
+
+model BookingLiveLocation {
+  providerEpoch Int @default(0)
+  jobId        String
+  job          Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  role         String
+  lease        String
+  consentAt    DateTime
+  expiresAt    DateTime
+  tokenVersion Int
+  position     Json?
+  receivedAt   DateTime?
+
+  @@id([jobId, role])
+  @@index([expiresAt])
+  @@index([receivedAt])
+}
+
+model ProviderLocationPing {
+  id         String   @id @default(uuid())
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id])
+  latitude   Float
+  longitude  Float
+  recordedAt DateTime @default(now())
+
+  @@index([jobId, recordedAt])
+}
+
+enum ConversationStatus {
+  OPEN
+  LOCKED
+}
+
+model Conversation {
+  id         String             @id @default(uuid())
+  requestId  String
+  customerId String
+  providerId String
+  status     ConversationStatus @default(OPEN)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  request  RepairRequest   @relation(fields: [requestId], references: [id])
+  customer User            @relation("ConversationCustomer", fields: [customerId], references: [id])
+  provider ProviderProfile @relation(fields: [providerId], references: [userId])
+  messages Message[]
+
+  @@unique([requestId, providerId])
+  @@index([customerId])
+  @@index([providerId])
+}
+
+model Message {
+  id             String   @id @default(uuid())
+  jobId          String?
+  conversationId String?
+  senderId       String
+  content        String
+  sentAt         DateTime @default(now())
+
+  job          Job?          @relation(fields: [jobId], references: [id])
+  conversation Conversation? @relation(fields: [conversationId], references: [id])
+  sender       User          @relation(fields: [senderId], references: [id])
+
+  @@index([jobId, sentAt])
+  @@index([conversationId, sentAt])
+}
+
+model Rating {
+  id            String          @id @default(uuid())
+  jobId         String          @unique
+  job           Job             @relation(fields: [jobId], references: [id])
+  customerId    String
+  customer      User            @relation(fields: [customerId], references: [id])
+  providerId    String
+  provider      ProviderProfile @relation(fields: [providerId], references: [userId])
+  stars         Int
+  writtenReview String?
+  tags          String[]        @default([])
+  photoFormats  String[]        @default([])
+  publishedAt   DateTime?
+  submissionKey String?
+  payloadHash   String?
+  createdAt     DateTime        @default(now())
+
+  @@index([providerId, publishedAt, id])
+}
+
+model ReviewUpload {
+  id         String   @id @default(uuid())
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  photoCount Int
+  active     Boolean  @default(true)
+  cleanupAt  DateTime
+
+  @@index([cleanupAt])
+}
+
+model RepairHistory {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   User            @relation(fields: [customerId], references: [id])
+  jobId      String          @unique
+  job        Job             @relation(fields: [jobId], references: [id])
+  categoryId String
+  category   ServiceCategory @relation(fields: [categoryId], references: [id])
+  summary    String?
+  createdAt  DateTime        @default(now())
+}
+
+model Warranty {
+  id        String         @id @default(uuid())
+  jobId     String         @unique
+  job       Job            @relation(fields: [jobId], references: [id])
+  issuedAt  DateTime       @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  status    WarrantyStatus @default(ACTIVE)
+
+  claims WarrantyClaim[]
+}
+
+enum WarrantyStatus {
+  ACTIVE
+  EXPIRED
+  CLAIMED
+}
+
+model WarrantyClaim {
+  id          String      @id @default(uuid())
+  warrantyId  String
+  warranty    Warranty    @relation(fields: [warrantyId], references: [id])
+  customerId  String
+  customer    User        @relation(fields: [customerId], references: [id])
+  description String
+  status      ClaimStatus @default(SUBMITTED)
+  workflowStatus String?
+  submissionKey String?
+  payloadHash String?
+  responseDueAt DateTime? @db.Timestamptz(3)
+  respondedAt DateTime? @db.Timestamptz(3)
+  rejectionReason String?
+  closedAt DateTime? @db.Timestamptz(3)
+  withdrawnAt DateTime? @db.Timestamptz(3)
+  evidenceId String? @unique
+  evidence RepairEvidence? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  resolvedBy  String?
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  resolvedAt  DateTime? @db.Timestamptz(3)
+
+  revisitProposals WarrantyRevisitProposal[]
+  revisitActions WarrantyRevisitAction[]
+  repairJourney WarrantyRepairJourney?
+  disputes WarrantyDispute[]
+  disputeEvidence WarrantyDisputeEvidence[]
+
+  @@unique([warrantyId, submissionKey])
+  @@index([warrantyId, createdAt])
+}
+
+model WarrantyRevisitProposal {
+  id String @id @default(uuid())
+  claimId String
+  claim WarrantyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  proposerId String
+  proposer User @relation("RevisitProposer", fields: [proposerId], references: [id], onDelete: Restrict)
+  proposerRole Role
+  appointmentAt DateTime @db.Timestamptz(3)
+  status String @default("PENDING")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  respondedAt DateTime? @db.Timestamptz(3)
+  responderId String?
+  responder User? @relation("RevisitResponder", fields: [responderId], references: [id], onDelete: Restrict)
+  finishedAt DateTime? @db.Timestamptz(3)
+  previousProposalId String? @unique
+  previousProposal WarrantyRevisitProposal? @relation("RevisitCounter", fields: [previousProposalId], references: [id], onDelete: Restrict)
+  counterProposal WarrantyRevisitProposal? @relation("RevisitCounter")
+  actions WarrantyRevisitAction[]
+  repairJourney WarrantyRepairJourney?
+
+  @@index([claimId, createdAt, id])
+}
+
+model WarrantyRevisitAction {
+  id String @id @default(uuid())
+  claimId String
+  claim WarrantyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  submissionKey String
+  payloadHash String
+  action String
+  proposalId String
+  proposal WarrantyRevisitProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([claimId, actorId, submissionKey])
+}
+
+model WarrantyRepairJourney {
+  id String @id @default(uuid())
+  claimId String @unique
+  claim WarrantyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  appointmentId String @unique
+  appointment WarrantyRevisitProposal @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  stage String @default("ON_THE_WAY")
+  journeyStartedAt DateTime @db.Timestamptz(3)
+  arrivedAt DateTime? @db.Timestamptz(3)
+  identityDecidedAt DateTime? @db.Timestamptz(3)
+  identityMismatchReason String?
+  identityMismatchDescription String?
+  startedAt DateTime? @db.Timestamptz(3)
+  serviceOutcome ServiceOutcome?
+  outcomeReportedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  withdrawnAt DateTime? @db.Timestamptz(3)
+  concernReason String?
+  concernDescription String?
+  concernAt DateTime? @db.Timestamptz(3)
+  evidence WarrantyRepairEvidence[]
+  locations WarrantyRepairLocation[]
+  actions WarrantyRepairAction[]
+  parts WarrantyPartsAgreement[]
+}
+
+model WarrantyRepairLocation {
+  journeyId String
+  journey WarrantyRepairJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  role String
+  lease String
+  consentAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  tokenVersion Int
+  providerEpoch Int @default(0)
+  position Json?
+  receivedAt DateTime? @db.Timestamptz(3)
+  @@id([journeyId, role])
+  @@index([expiresAt])
+  @@index([receivedAt])
+}
+
+model WarrantyRepairEvidence {
+  id String @id @default(uuid())
+  journeyId String
+  journey WarrantyRepairJourney @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  stage String
+  state RepairEvidenceState @default(UPLOADING)
+  submissionKey String
+  payloadHash String
+  description String
+  formats String[]
+  outcome ServiceOutcome?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  finalizedAt DateTime? @db.Timestamptz(3)
+  cleanupAt DateTime? @db.Timestamptz(3)
+  @@index([journeyId, stage])
+  @@index([cleanupAt])
+}
+
+model WarrantyRepairAction {
+  id String @id @default(uuid())
+  journeyId String
+  journey WarrantyRepairJourney @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  actorId String
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  submissionKey String
+  payloadHash String
+  action String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([journeyId, actorId, submissionKey])
+}
+
+model WarrantyPartsAgreement {
+  id String @id @default(uuid())
+  journeyId String
+  journey WarrantyRepairJourney @relation(fields: [journeyId], references: [id], onDelete: Restrict)
+  description String
+  amount Decimal @db.Decimal(12, 2)
+  status String @default("PENDING")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  respondedAt DateTime? @db.Timestamptz(3)
+}
+
+model WarrantyDispute {
+  id String @id @default(uuid())
+  claimId String
+  claim WarrantyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  raisedById String
+  raisedBy User @relation("WarrantyDisputeCustomer", fields: [raisedById], references: [id], onDelete: Restrict)
+  providerId String
+  provider User @relation("WarrantyDisputeProvider", fields: [providerId], references: [id], onDelete: Restrict)
+  reason String
+  description String
+  status DisputeStatus @default(OPEN)
+  submissionKey String
+  payloadHash String
+  snapshot Json
+  evidenceId String? @unique
+  evidence WarrantyDisputeEvidence? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  reviewStartedAt DateTime? @db.Timestamptz(3)
+  reviewedBy String?
+  resolvedAt DateTime? @db.Timestamptz(3)
+  resolutionSummary String?
+
+  @@unique([claimId, submissionKey])
+  @@index([claimId, createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([providerId, createdAt])
+}
+
+model WarrantyDisputeEvidence {
+  id String @id @default(uuid())
+  claimId String
+  claim WarrantyClaim @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  state RepairEvidenceState @default(UPLOADING)
+  submissionKey String
+  payloadHash String
+  description String
+  formats String[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  finalizedAt DateTime? @db.Timestamptz(3)
+  cleanupAt DateTime? @db.Timestamptz(3)
+  dispute WarrantyDispute?
+  @@index([claimId])
+  @@index([cleanupAt])
+}
+
+enum ClaimStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model RepeatProblemRecommendation {
+  id                 String          @id @default(uuid())
+  categoryId         String
+  category           ServiceCategory @relation(fields: [categoryId], references: [id])
+  patternDescription String
+  recommendationText String
+}
+
+model RepeatProblemFlag {
+  id                  String          @id @default(uuid())
+  customerId          String
+  customer            User            @relation(fields: [customerId], references: [id])
+  categoryId          String
+  category            ServiceCategory @relation(fields: [categoryId], references: [id])
+  occurrenceCount     Int             @default(1)
+  lastFlaggedAt       DateTime        @default(now())
+  recommendationShown String?
+}
+
+model MaintenanceReminder {
+  id               String          @id @default(uuid())
+  customerId       String
+  customer         User            @relation(fields: [customerId], references: [id])
+  categoryId       String
+  category         ServiceCategory @relation(fields: [categoryId], references: [id])
+  nextReminderDate DateTime
+  lastServiceDate  DateTime?
+  status           ReminderStatus  @default(PENDING)
+}
+
+enum ReminderStatus {
+  PENDING
+  DISMISSED
+  ACTIONED
+}
+
+model Payment {
+  id             String          @id @default(uuid())
+  jobId          String          @unique
+  job            Job             @relation(fields: [jobId], references: [id])
+  amount         Decimal
+  method         PaymentMethod
+  walletProvider WalletProvider?
+  status         PaymentStatus   @default(PENDING)
+  paidAt         DateTime?
+
+  cashManaged Boolean @default(false)
+  actions CashPaymentAction[]
+  commission Commission?
+}
+
+model CashPaymentAction {
+  paymentId String
+  payment Payment @relation(fields: [paymentId], references: [id])
+  version Int
+  role Role
+  action String
+  amount Decimal?
+  reason String?
+  createdAt DateTime @default(now())
+
+  @@id([paymentId, version])
+}
+
+enum PaymentMethod {
+  CASH
+  WALLET
+}
+
+enum WalletProvider {
+  JAZZCASH
+  EASYPAISA
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  DISPUTED
+}
+
+model Commission {
+  id                   String  @id @default(uuid())
+  paymentId            String  @unique
+  payment              Payment @relation(fields: [paymentId], references: [id])
+  commissionRate       Decimal
+  commissionAmount     Decimal
+  providerPayoutAmount Decimal
+}
+
+model Notification {
+  maintenanceDelivery MaintenanceDelivery?
+ caseDelivery CaseNotificationDelivery?
+  moderationDelivery CustomerModerationDelivery?
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  payload   Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}
+
+enum NotificationType {
+  NEW_BID
+  BID_ACCEPTED
+  STATUS_CHANGE
+  REMINDER
+  WARRANTY_EXPIRY
+  CASE_UPDATE
+}
+
+// These tables intentionally do not backfill or replace legacy MaintenanceReminder rows.
+model MaintenanceRule {
+  id String @id @default(uuid())
+  kind String
+  name String
+  active Boolean @default(false)
+  revision Int @default(1)
+  sourceCategoryId String?
+  sourceCategory ServiceCategory? @relation("MaintenanceSourceCategory", fields: [sourceCategoryId], references: [id], onDelete: Restrict)
+  sourceSubcategoryId String?
+  sourceSubcategory ServiceSubcategory? @relation("MaintenanceSourceService", fields: [sourceCategoryId, sourceSubcategoryId], references: [categoryId, id], onDelete: Restrict)
+  targetCategoryId String
+  targetCategory ServiceCategory @relation("MaintenanceTargetCategory", fields: [targetCategoryId], references: [id], onDelete: Restrict)
+  targetSubcategoryId String?
+  targetSubcategory ServiceSubcategory? @relation("MaintenanceTargetService", fields: [targetCategoryId, targetSubcategoryId], references: [categoryId, id], onDelete: Restrict)
+  intervalMonths Int?
+  intervalDays Int?
+  startsOn DateTime @db.Date
+  endsOn DateTime? @db.Date
+  historicalFrom DateTime? @db.Date
+  seasonStartMonth Int?
+  seasonStartDay Int?
+  seasonEndMonth Int?
+  seasonEndDay Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  cycles MaintenanceCycle[]
+  @@index([active, id])
+}
+
+model MaintenancePreference {
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  kind String
+  inApp Boolean
+  email Boolean @default(false)
+  emailConsentAt DateTime? @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@id([customerId, kind])
+}
+
+model MaintenanceCycle {
+  id String @id @default(uuid())
+  customerId String
+  customer User @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  ruleId String
+  rule MaintenanceRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  kind String
+  sourceJobId String?
+  sourceJob Job? @relation(fields: [sourceJobId], references: [id], onDelete: Restrict)
+  occurrenceKey String
+  dueOn DateTime @db.Date
+  issuedAt DateTime @db.Timestamptz(3)
+  dismissedAt DateTime? @db.Timestamptz(3)
+  followUpDueOn DateTime? @db.Date
+  followUpStatus String @default("NOT_APPLICABLE")
+  deliveries MaintenanceDelivery[]
+  @@unique([customerId, ruleId, occurrenceKey])
+  @@index([customerId, kind, issuedAt])
+  @@index([customerId, ruleId, followUpStatus])
+}
+
+model MaintenanceDelivery {
+  emailDispatch MaintenanceEmailDispatch?
+  id String @id @default(uuid())
+  cycleId String
+  cycle MaintenanceCycle @relation(fields: [cycleId], references: [id], onDelete: Restrict)
+  phase String
+  businessDate DateTime @db.Date
+  createdAt DateTime @db.Timestamptz(3)
+  notificationId String? @unique
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+  emailState String @default("NONE")
+  emailConsentAt DateTime? @db.Timestamptz(3)
+  @@unique([cycleId, phase])
+  @@index([businessDate, cycleId])
+}
+
+model MaintenanceEngineState {
+  id String @id
+  activeDay DateTime? @db.Date
+  lastCompletedDay DateTime? @db.Date
+  ruleCursor String @default("")
+  customerCursor String?
+}
+
+model Dispute {
+  id         String        @id @default(uuid())
+  jobId      String
+  job        Job           @relation(fields: [jobId], references: [id])
+  raisedById String
+  raisedBy   User          @relation(fields: [raisedById], references: [id])
+  reason     String
+  kind       DisputeKind?
+  description String?
+  status     DisputeStatus @default(OPEN)
+  resolvedBy String?
+  createdAt  DateTime      @default(now())
+  resolvedAt DateTime?
+
+  @@unique([jobId, kind])
+}
+
+enum DisputeKind {
+  PROVIDER_IDENTITY_MISMATCH
+  SERVICE_COMPLETION_CONCERN
+  CUSTOMER_PAYMENT_CONCERN
+  PROVIDER_PAYMENT_CONCERN
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+model OtpCode {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  codeHash     String
+  channel      OtpChannel
+  purpose      OtpPurpose
+  expiresAt    DateTime
+  isUsed       Boolean    @default(false)
+  attemptCount Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([userId, purpose])
+}
+
+enum OtpChannel {
+  EMAIL
+  SMS
+}
+
+enum OtpPurpose {
+  ACCOUNT_VERIFICATION
+  PASSWORD_RESET
+}
+
+model RequestBroadcast {
+  id          String          @id @default(uuid())
+  requestId   String
+  request     RepairRequest   @relation(fields: [requestId], references: [id])
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [userId])
+  notifiedAt  DateTime        @default(now())
+  respondedAt DateTime?
+
+  @@unique([requestId, providerId])
+  @@index([providerId])
+}
+
+// Pending providers are deliberately separate from authenticated accounts.
+model PendingProviderRegistration {
+  id                String     @id @default(uuid())
+  email             String     @unique
+  fullName          String
+  phone             String
+  passwordHash      String
+  challengeHash     String     @unique
+  expiresAt         DateTime
+  codeHash          String?
+  otpExpiresAt      DateTime?
+  attemptCount      Int        @default(0)
+  lastSentAt        DateTime?
+  requestTimes      DateTime[] @default([])
+  recoveryHash      String?    @unique
+  recoveryExpiresAt DateTime?
+  createdAt         DateTime   @default(now())
+
+  @@index([expiresAt])
+}
+
+enum ProviderModerationState {
+  ACTIVE
+  RESTRICTED
+  SUSPENDED
+  DEACTIVATED
+}
+
+model ProviderModerationEvent {
+  commandId String @id @db.Uuid
+  providerId String
+  actorId String
+  action String
+  reason String
+  overrideReason String?
+  previousState ProviderModerationState
+  state ProviderModerationState
+  revision Int
+  createdAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  followUps ProviderModerationFollowUp[]
+  deliveries ProviderModerationDelivery[]
+
+  @@unique([providerId, revision])
+}
+
+model ProviderModerationFollowUp {
+  commandId String @db.Uuid
+  event ProviderModerationEvent @relation(fields: [commandId], references: [commandId], onDelete: Restrict)
+  bookingId String
+  requestId String
+  @@id([commandId, bookingId])
+}
+
+model ProviderEmergencyActivation {
+  enabled Boolean @id
+}
+
+model ProviderModerationDelivery {
+  suppressedAt DateTime? @db.Timestamptz(6)
+  commandId String @db.Uuid
+  deliveryId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event ProviderModerationEvent @relation(fields: [commandId], references: [commandId], onDelete: Restrict)
+  recipientId String
+  audience String
+  attempts Int @default(0)
+  claimToken String?
+  nextAttemptAt DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  deliveredAt DateTime? @db.Timestamptz(6)
+  @@id([commandId, recipientId, audience])
+  @@index([nextAttemptAt])
+}
+
+model AdminStaff {
+ complaintReviews Complaint[]
+ complaintActions ComplaintEvent[]
+  skillAssessments ProviderSkillAssessment[]
+  userId              String    @id
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email               String    @unique
+  passwordHash        String
+  enabled             Boolean   @default(false)
+  permissions         String[]  @default([])
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+  sessions            AdminSession[]
+  interviews          ProviderInterview[]
+}
+
+model AdminSession {
+  digest        String     @id
+  staffId       String
+  staff         AdminStaff @relation(fields: [staffId], references: [userId], onDelete: Cascade)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  idleExpiresAt DateTime   @db.Timestamptz(6)
+  expiresAt     DateTime   @db.Timestamptz(6)
+
+  @@index([staffId])
+  @@index([idleExpiresAt])
+}
+
+model AdminAuthEvent {
+  id        String   @id
+  staffId   String?
+  event     String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
+}
+
+model AdminAuthThrottle {
+  digest    String   @id
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(6)
+
+  @@index([expiresAt])
+}
+
+model CustomerModerationEvent {
+  id         String   @id
+  staffId    String
+  customerId String
+  action     String
+  before     Json
+  after      Json
+  reason     String
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerModerationDelivery {
+  notificationId String       @id
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  attempts       Int          @default(0)
+  nextAttemptAt  DateTime     @default(now()) @db.Timestamptz(6)
+  claimToken     String?
+  deliveredAt    DateTime?    @db.Timestamptz(6)
+
+  @@index([deliveredAt, nextAttemptAt])
+}
+
+model ProviderActivityAccessAudit {
+  id         String   @id
+  staffId    String
+  providerId String
+  endpoint   String
+  filters    Json
+  createdAt  DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+}
+
+enum ComplaintStatus {
+ SUBMITTED
+ UNDER_REVIEW
+ ESCALATED
+ RESOLVED
+ CLOSED
+ WITHDRAWN
+}
+model Complaint {
+ reviewerStaffId String?
+ reviewerStaff AdminStaff? @relation(fields: [reviewerStaffId], references: [userId], onDelete: Restrict)
+ id String @id @default(uuid())
+ complainantId String
+ complainant User @relation("ComplaintOwner", fields: [complainantId], references: [id], onDelete: Restrict)
+ reportedUserId String?
+ reportedUser User? @relation("ComplaintTarget", fields: [reportedUserId], references: [id], onDelete: Restrict)
+ contextType String
+ sourceId String?
+ requestId String?
+ providerId String?
+ interactionKey String?
+ category String
+ description String
+ snapshot Json
+ submissionKey String
+ payloadHash String
+ evidenceId String? @unique
+ evidence ComplaintEvidence? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+ status ComplaintStatus @default(SUBMITTED)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ withdrawnAt DateTime? @db.Timestamptz(3)
+ reviewStartedAt DateTime? @db.Timestamptz(3)
+ closedAt DateTime? @db.Timestamptz(3)
+ events ComplaintEvent[]
+ @@unique([complainantId, submissionKey])
+ @@index([complainantId, createdAt, id])
+}
+model ComplaintEvidence {
+ id String @id @default(uuid())
+ complainantId String
+ complainant User @relation(fields: [complainantId], references: [id], onDelete: Restrict)
+ category String
+ reservationKey String
+ submissionKey String
+ payloadHash String
+ description String
+ formats String[]
+ state RepairEvidenceState @default(UPLOADING)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ finalizedAt DateTime? @db.Timestamptz(3)
+ cleanupAt DateTime? @db.Timestamptz(3)
+ complaint Complaint?
+ @@index([cleanupAt])
+}
+model ComplaintEvent {
+ id String @id @default(uuid())
+ complaintId String
+ complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Restrict)
+ kind String
+ actorStaffId String?
+ staffActor AdminStaff? @relation(fields: [actorStaffId], references: [userId], onDelete: Restrict)
+ actorUserId String?
+ actor User? @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+ submissionKey String
+ payloadHash String
+ metadata Json
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ @@unique([complaintId, kind, submissionKey])
+}
+
+model CaseNotificationDelivery {
+ notificationId String @id
+ notification Notification @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+ userId String
+ user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+ eventKey String
+ source String
+ caseId String
+ eventKind String
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ availableAt DateTime @default(now()) @db.Timestamptz(3)
+ dispatchedAt DateTime? @db.Timestamptz(3)
+ attempts Int @default(0)
+ revision Int @default(0)
+ @@unique([userId, eventKey])
+ @@index([dispatchedAt, availableAt])
+ @@index([userId, createdAt, notificationId])
+}
+
+model MaintenanceEmailDispatch {
+  id String @id @default(uuid())
+  deliveryId String @unique
+  delivery MaintenanceDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+  state String @default("READY")
+  stage String @default("LIST")
+  attempts Int @default(0)
+  sendAttempts Int @default(0)
+  notBefore DateTime @default(now()) @db.Timestamptz(3)
+  leaseUntil DateTime? @db.Timestamptz(3)
+  listId Int? @unique
+  campaignId Int? @unique
+  acceptedAt DateTime? @db.Timestamptz(3)
+  deliveredAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  usage EmailUsage[]
+  @@index([state, notBefore])
+}
+
+model EmailUsage {
+  id String @id @default(uuid())
+  kind String
+  units Int
+  state String @default("RESERVED")
+  dispatchId String?
+  dispatch MaintenanceEmailDispatch? @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt, kind])
+}
+
+model EmailQuotaSafety {
+  id String @id
+  safeAfter DateTime @db.Timestamptz(3)
+}

@@ -1,0 +1,75 @@
+# Dependencies
+node_modules
+
+# Environment variables
+.env
+*.local
+
+# Build output
+dist
+dist-ssr
+build
+coverage
+
+# Cache
+.cache
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS files
+.DS_Store
+Thumbs.db
+
+#general files
+credentials.txt
+# Secrets and environment variants (sanitized templates may be shared)
+.env.*
+!.env.example
+!.env.*.example
+**/.aws/
+**/.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.*
+*service-account*.json
+# Generated clients, local data and tooling output
+**/src/generated/
+*.tsbuildinfo
+.eslintcache
+.vite/
+.tmp/
+tmp/
+uploads/
+
+# Local redacted security-review artifacts
+.security-review/
+
+# Local authentication/configuration and private exports
+.npmrc
+.netrc
+.pypirc
+*.keystore
+*.jks
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
