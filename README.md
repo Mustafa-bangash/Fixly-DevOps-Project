@@ -377,3 +377,116 @@ Warranty dispute rules, private evidence, migration and future Admin requirement
 ## DevOps Phase-2 readiness
 
 See [Phase-2 implementation, verification and security findings](docs/PHASE-2-READINESS.md).
+
+## Task 2.2: Docker containerization
+
+Requirements: free Docker Engine (or a free Docker Desktop license where eligible),
+Docker Compose v2 with health-conditioned dependencies, internet access for initial
+image/package downloads, and Node.js 22+ only for the optional configuration/smoke
+scripts. No paid service is required to build and start the stack.
+
+From this repository root, generate local secrets without printing them:
+
+```sh
+node docker/configure.mjs
+docker compose config --quiet
+docker compose up --build
+```
+
+The configuration helper creates an ignored `.env` with mode 0600 and refuses to
+overwrite an existing file. Alternatively copy `.env.docker.example` to `.env`
+and fill all three required values using independent `openssl rand -hex 32`
+outputs. Keep `APP_DB_PASSWORD` URL-safe (hex is recommended). Never use an existing
+host database URL: Compose explicitly targets its own `db/fixly_docker` database.
+Do not commit `.env`, publish `docker compose config` output, or expose Docker
+inspection output containing runtime environment secrets.
+
+Open **http://localhost:8080**. The same frontend serves both customers and providers.
+For detached startup use `docker compose up -d --build --wait`. If port 8080 is
+occupied, set both `FRONTEND_PORT` and `CLIENT_URL` in `.env` to the new port/origin.
+
+### Services and startup
+
+| Service | Purpose | Exposure |
+| --- | --- | --- |
+| `db` | PostgreSQL 18, dedicated `postgres_data` volume | Internal database network only |
+| `migrate` | One-shot Prisma migrations and idempotent category seeding | No published ports |
+| `backend` | Express on Node.js 24, generated Prisma Client | Internal port 5000 |
+| `frontend` | React production assets served by non-root Nginx | `127.0.0.1:8080` |
+
+Compose waits for PostgreSQL health, then successful migration/seeding, then backend
+health before starting Nginx. The init job exits with code 0 on success; it is not
+supposed to remain running. Migration failure blocks backend startup. PostgreSQL 18+ with UTF-8 is required by the existing catalog migration. The
+named volume is mounted at `/var/lib/postgresql`, matching the official
+[PostgreSQL 18 image layout](https://hub.docker.com/_/postgres). Fresh volumes
+receive all existing SQL migrations via `prisma migrate deploy`; no `db push`,
+reset or migration-history rewriting is used. The seed invokes the existing
+`seedCategories` transaction to add eight canonical categories without overwriting
+existing rows. The Docker wrapper restricts its target to `db/fixly_docker`; the
+original seed CLI's localhost restrictions remain intact.
+
+Both application images use multiple build stages, lockfile installs and non-root
+runtime users. The backend runtime keeps production dependencies and the generated
+client; development tooling/migrations live in the separate migration image.
+Dockerfile-specific ignore files limit each context to the relevant application.
+The Admin frontend, OSRM, developer notes, tests, host dependencies, generated
+output and environment files are excluded from the build contexts. Prisma-generated
+TypeScript runs with Node 24's native type stripping. No application source bind
+mounts or existing host databases are used.
+
+Nginx supports React deep links, same-origin `/api/` forwarding, Socket.IO polling
+and WebSocket upgrades, plus `/health` and `/version` forwarding. `/nginx-health`
+is a static Nginx liveness endpoint. Existing upload limits are respected by the
+proxy's body-size ceiling; upstream authorization and file validators still apply.
+The existing Express IP policy is unchanged, so anonymous rate limits behind this
+single proxy share its address. Multi-user Internet deployment needs a separately
+reviewed trusted-proxy/rate-limit design rather than enabling blanket trust.
+
+### Authentication and optional free services
+
+The runtime uses `NODE_ENV=production`; existing HttpOnly, SameSite=Lax and Secure
+cookie policy is preserved. Use the documented `localhost` origin for local browser
+testing (browsers commonly treat localhost as trustworthy). HTTP on a LAN IP or
+ordinary domain is insufficient for Secure cookies. Internet/LAN deployment must
+terminate HTTPS with a certificate, keep `CLIENT_URL` equal to the actual browser
+origin, and restrict access appropriately. This Compose setup binds only loopback;
+it does not provision TLS or a public ingress.
+
+No email verification or provider approval bypass is enabled. For full registration,
+OTP verification and password recovery, supply a Brevo free-account key and verified
+sender in `.env`. Uploads require a Cloudinary free-account configuration. Leaving
+these values blank still allows stack health, static UI, database and Socket.IO
+checks; relevant user actions fail closed with their existing errors. Category
+seeding creates no users or approved providers. The separate Admin deployment is
+out of scope, so provider review/approval still requires the existing authorized
+administration workflow. No OSRM container is deployed; the app retains its existing
+no-road-routing fallback. Maintenance email campaigns remain disabled by default.
+
+### Verification and lifecycle
+
+```sh
+docker compose ps --all
+node docker/verify-stack.mjs
+curl --fail http://localhost:8080/health
+curl --fail http://localhost:8080/version
+# Inspect startup and migration logs (avoid sharing logs containing private data).
+docker compose logs migrate backend frontend
+# Stop only this project. The database volume is retained.
+docker compose down
+# Subsequent startup uses that retained database and pending migrations only.
+docker compose up -d --build --wait
+```
+
+The non-destructive smoke script uses read-only database queries and checks non-root users, Prisma database connectivity and
+non-superuser login, applied migrations, category seed, SPA routes/assets,
+unauthenticated API enforcement, cookie security flags, diagnostics, and Socket.IO polling/WebSocket
+handshakes. To test another isolated project/origin set `COMPOSE_PROJECT_NAME` and
+`FIXLY_TEST_ORIGIN` for the script. Test details and results are recorded in
+[PHASE-2-READINESS.md](docs/PHASE-2-READINESS.md).
+
+The volume survives container recreation and `down` without `--volumes`. Keep the
+same `.env` passwords while reusing it: PostgreSQL init scripts only run on an empty
+volume, so changing `.env` does not rotate database passwords. Back up data before
+schema changes. Never run volume-removal/prune commands against databases you need.
+The Compose project name scopes all containers, networks and volumes; the default
+is `fixly-phase2`, overridable using `docker compose -p YOUR_UNIQUE_NAME ...`.

@@ -171,13 +171,116 @@ gitleaks dir .security-review/index-source --redact --no-banner \
 - No identified secret or production dependency security blocker remains for the
   reviewed publication source. Two moderate development-only nodemon/minimatch
   findings remain documented above; no forced upgrade was applied.
-- The infrastructure directories contain placeholders, not deployable Docker,
-  Kubernetes, CI workflow or monitoring configuration. Those implementations are
-  still deployment blockers, along with external secret provisioning, database
-  setup/migrations and deployment integration verification.
+- At the pre-publication review, infrastructure directories contained placeholders.
+  Task 2.2 below implements Docker; Kubernetes, CI/CD and monitoring deployment
+  remain future work and are intentionally excluded from this task.
 - The client large-chunk warning remains a performance follow-up. Production
-  liveness does not establish database readiness. No deployment was attempted.
+  liveness does not establish database readiness. No public deployment was attempted during that review; Task 2.2 below records
+  local container verification.
 
 The initial full-source staged whitespace check also reported pre-existing trailing
 whitespace/blank EOF lines in application files and migrations. These cosmetic
 findings were left unchanged to avoid unrelated source edits.
+
+## Task 2.2 — Docker containerization
+
+The root `docker-compose.yml` defines PostgreSQL, a one-shot migration/category seed
+job, Express, and the customer/provider React frontend behind Nginx. No separate
+Admin frontend, OSRM, Kubernetes or CI/CD service is deployed. Existing business
+source and migrations are unchanged. Runtime secrets stay in an ignored root `.env`;
+`.env.docker.example` contains no real credentials and `docker/configure.mjs`
+generates independent local secrets without printing them or replacing existing files.
+
+`docker/backend.Dockerfile` uses Node 24 slim build/migration/runtime stages, Prisma
+Client generation and production dependency pruning. `docker/frontend.Dockerfile`
+builds React with a public `/api` base and copies only static output into unprivileged
+Nginx. The backend runs as UID 1000 and Nginx as UID 101. Dockerfile-specific context
+allowlists exclude Admin, host dependencies, local environment/generated files and
+unnecessary infrastructure. A root `.dockerignore` supplies the same safe baseline.
+
+PostgreSQL has an isolated persistent named volume and an internal database network;
+no host database port is published. Its init script creates a non-superuser
+`fixly_app` login/database owner. Only the two catalog audit parameters receive
+explicit `SET` grants needed by the existing function declarations; no superuser or
+role-creation capability is granted. Migrations run only after TCP database health;
+Express starts only after successful migration and seed completion, and Nginx waits
+for Express health. The initial PostgreSQL 17 trial correctly blocked application
+startup at the catalog migration's explicit PostgreSQL 18+/UTF-8 check. The final
+Compose file uses PostgreSQL 18 and the correct `/var/lib/postgresql` volume mount.
+No migration was weakened or marked applied to bypass that requirement.
+
+The Docker migration wrapper accepts only `fixly_app@db:5432/fixly_docker`, invokes
+`prisma migrate deploy` and reuses the existing idempotent `seedCategories` function.
+The existing seed CLI's localhost-only safety guard is retained. No users, provider
+approvals or fixture data are seeded. PostgreSQL passwords and JWT keys are supplied
+at runtime, never through image build arguments or copied files.
+
+Nginx provides SPA fallback, same-origin API and diagnostics proxying, Socket.IO
+polling and WebSocket upgrades, and a local static liveness check. Only its loopback
+frontend port is published. The proxy ceiling accommodates existing upload limits;
+Express still applies authentication, content validation and file limits. Marketplace
+proxy trust policy remains unchanged; anonymous IP-based limits share the proxy IP.
+Internet deployment requires a reviewed trusted-proxy policy rather than blanket
+trust. Secure/HttpOnly/SameSite cookie policy and strict provider verification remain
+unchanged. See README for HTTPS, Brevo/Cloudinary free-service configuration and the
+existing authorized provider-review workflow needed for full user journeys.
+
+### Docker verification results
+
+Verified on 2026-12-13 using Docker Engine 29.1.3 / Compose 2.40.3 on linux/amd64.
+Fresh-volume verification used the isolated project `fixly-task22-final`; it never
+connected to a host database or an existing Compose database. The unrelated
+`fixly-osrm-osrm-1` container was left running and unchanged.
+
+| Check | Result |
+| --- | --- |
+| `docker compose config --quiet` | Passed; runtime secrets were not printed |
+| Compose multi-stage `up -d --build` | All three custom image targets built successfully |
+| Fresh PostgreSQL 18 UTF-8 database | Healthy; app login `fixly_app` is not superuser |
+| Prisma generation and migration deployment | Passed; all 51 existing migrations applied |
+| Canonical categories | Eight inserted on first initialization |
+| Backend and frontend UID | 1000 and 101 respectively |
+| Application health checks | Database, backend and Nginx healthy; migration job exited 0 |
+| Frontend and SPA routes | `/`, `/provider/onboarding`, `/customer/dashboard` return HTML; JS assets accessible |
+| API proxy and authentication | Anonymous `/api/auth/me` remains 401; logout response retains Secure/HttpOnly/SameSite=Lax flags |
+| Diagnostics through Nginx | `/health` returns `ok`; `/version` returns `v1.0.0` |
+| Socket.IO transport | Polling and WebSocket handshakes pass; anonymous namespace access rejected |
+| Strict MVP settings | Production mode, provider verification required, journey preview disabled |
+| Container recreation with retained volume | Passed smoke checks again; category-ID fingerprint unchanged |
+| Repeat migration/seed | No pending migrations, no inserted categories, eight preserved |
+| Runtime contents | Generated client present; host `.env`, tests and ESLint absent |
+| Gitleaks 8.30.1 | Zero findings in the updated 635-file publication source snapshot |
+
+Measured image sizes: backend approximately 199 MB, migration image 216 MB, frontend
+39 MB (Docker `.Size`, decimal units). The runtime includes the existing production
+Prisma peer-dependency graph; ESLint and other development-only tools are pruned.
+Build warnings: existing client chunks over 500 kB, and this host's Compose Bake
+fallback because buildx is absent. Both builds succeeded; no plugin installation or
+paid resource was needed. No application source, package lockfile or migration was
+changed for containerization.
+
+Run `node docker/verify-stack.mjs` after startup to reproduce the smoke checks.
+The test helpers use only built-in Node modules. Database queries are read-only;
+the unauthenticated logout request checks response cookie flags without creating
+or changing users. No live email or upload was attempted, and no OTP/provider
+verification bypass was introduced.
+
+### Remaining limits and local artifacts
+
+Full registration/OTP/password recovery and uploads still require runtime credentials
+for the existing Brevo and Cloudinary integrations (free tiers can be used). Provider
+approval still uses the existing authorized review process; the separate Admin
+frontend is intentionally excluded. HTTPS and a reviewed trusted-proxy policy are
+needed before exposing the app beyond loopback. These are deployment prerequisites,
+not failed local container checks. Kubernetes, CI/CD, public ingress and monitoring
+configuration were not implemented.
+
+The local test containers/networks are stopped/removed after verification without
+removing volumes. Newly created test volumes `fixly-task22-review_postgres_data`
+(PostgreSQL 17 trial), `fixly-task22-pg18_postgres_data` (permission trial), and
+`fixly-task22-final_postgres_data` (successful verification) are retained. They hold
+only disposable task-created database state. No pre-existing volume was deleted,
+reset or upgraded. The ignored root `.env` retains the generated local test secrets;
+keep it private and unchanged while reusing those test volumes. The default
+`docker compose up --build` uses the separate `fixly-phase2` project and its own
+new persistent volume, so the stopped test projects do not occupy its frontend port.
