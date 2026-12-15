@@ -4,16 +4,20 @@ import { spawnSync } from 'node:child_process';
 
 const project = process.env.COMPOSE_PROJECT_NAME || 'fixly-phase2';
 const origin = process.env.FIXLY_TEST_ORIGIN || 'http://localhost:8080';
-function compose(...args) {
-  const result = spawnSync('docker', ['compose', '-p', project, ...args], { encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(result.stderr || 'Compose command failed');
+function execService(service, ...args) {
+  const kubernetes = process.argv.includes('--minikube');
+  const command = kubernetes
+    ? ['kubectl', '--context', 'minikube', '-n', 'fixly', 'exec', 'deployment/' + service, '--']
+    : ['docker', 'compose', '-p', project, 'exec', '-T', service];
+  const result = spawnSync(command[0], [...command.slice(1), ...args], { encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.stderr || 'Service command failed');
   return result.stdout.trim();
 }
 for (const service of ['backend', 'frontend']) {
-  const uid = compose('exec', '-T', service, 'id', '-u');
+  const uid = execService(service, 'id', '-u');
   assert.notEqual(uid, '0', `${service} must not run as root`);
 }
-const database = compose('exec', '-T', 'backend', 'node', '--input-type=module', '-e', `
+const database = execService('backend', 'node', '--input-type=module', '-e', `
   import { prisma } from './src/config/prisma.js';
   try {
     const [role] = await prisma.$queryRawUnsafe("SELECT current_user AS name, rolsuper, current_setting('server_version_num')::int AS version, getdatabaseencoding() AS encoding FROM pg_roles WHERE rolname = current_user");

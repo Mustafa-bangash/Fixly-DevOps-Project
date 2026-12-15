@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: fixly
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    # In-process workers and local Socket.IO rooms must not overlap.
+    type: Recreate
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: backend
+          image: fixly-backend:k8s
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {cpu: 900m, memory: 768Mi}
+          envFrom:
+            - configMapRef: {name: fixly-config}
+            - secretRef: {name: database-url}
+            - secretRef: {name: backend-secrets}
+          ports:
+            - {name: http, containerPort: 5000}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            timeoutSeconds: 3
+            periodSeconds: 15
+          readinessProbe:
+            periodSeconds: 10
+            timeoutSeconds: 5
+            exec:
+              command:
+                - node
+                - -e
+                - |
+                  const db = new (require('pg').Client)({ connectionString: process.env.DATABASE_URL });
+                  Promise.all([
+                    fetch('http://127.0.0.1:5000/health').then(r => { if (!r.ok) throw Error() }),
+                    db.connect().then(() => db.query('SELECT 1'))
+                  ]).then(() => db.end()).catch(() => process.exit(1));

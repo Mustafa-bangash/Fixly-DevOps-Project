@@ -18,6 +18,9 @@ Post a repair request, compare provider offers, and follow the confirmed job fro
 
 ## Contents
 
+- [Minikube deployment](#task-23-kubernetes-orchestration)
+- [Team interview guide](docs/DEVOPS_INTERVIEW_GUIDE.md)
+
 - [Project overview](#project-overview)
 - [Capabilities and status](#capabilities-and-status)
 - [System architecture](#system-architecture)
@@ -490,3 +493,43 @@ volume, so changing `.env` does not rotate database passwords. Back up data befo
 schema changes. Never run volume-removal/prune commands against databases you need.
 The Compose project name scopes all containers, networks and volumes; the default
 is `fixly-phase2`, overridable using `docker compose -p YOUR_UNIQUE_NAME ...`.
+
+## Task 2.3 Kubernetes orchestration
+
+Run from this DevOps repository root in PowerShell with Docker Desktop running,
+Node 22.12+ and kubectl. Use a private local Minikube profile with the default
+storage provisioner. The scripts explicitly target context `minikube` and namespace
+`fixly`. Keep port 8080 free for the browser.
+
+```powershell
+minikube start -p minikube --driver=docker --cpus=2 --memory=3072
+kubectl --context minikube get nodes,sc
+powershell -NoProfile -ExecutionPolicy Bypass -File .\k8s\deploy.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\k8s\verify.ps1
+kubectl --context minikube -n fixly port-forward svc/frontend 8080:8080
+```
+
+Leave the last command running and open http://localhost:8080. In a second shell
+run `Invoke-RestMethod http://localhost:8080/health` and
+`Invoke-RestMethod http://localhost:8080/version`. Ctrl+C stops the forward.
+The frontend NodePort is also reachable from the node network. Windows Docker
+networking can hide the node IP, so prefer the forward for the configured origin
+and Secure cookies. Keep the cluster private. There is no TLS ingress.
+
+Deployment builds the existing Docker targets, loads local images, prepares
+configuration, waits for PostgreSQL and runs the migration/seed Job before
+deploying Express and Nginx. Run one deployment at a time. To reapply with
+unchanged images already loaded, append `-SkipBuild -SkipLoad` to deploy.ps1.
+The script replaces the finished Job and refreshes application pods. Expect a
+short API interruption. Keep one backend because workers and sockets are local
+to each process. **Zero-downtime deployment is still pending.** Only the
+frontend rolls between replicas. Authenticated customer and provider journeys
+remain untested on Minikube. See [readiness notes](docs/PHASE-2-READINESS.md).
+
+First deployment creates ignored `.env.k8s` with fresh credentials separate from
+Compose. Keep it private and backed up with the database. For optional email and
+media, fill its Brevo and Cloudinary fields with free-tier credentials and redeploy.
+Never change the generated passwords against an initialized volume. Secrets are
+accessible to authorized cluster readers. Never share secret dumps. Back up before
+schema changes. Use `minikube stop` to pause the whole local cluster. Deleting the
+namespace, PVC or profile can destroy the database.

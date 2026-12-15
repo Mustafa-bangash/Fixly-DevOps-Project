@@ -172,8 +172,8 @@ gitleaks dir .security-review/index-source --redact --no-banner \
   reviewed publication source. Two moderate development-only nodemon/minimatch
   findings remain documented above; no forced upgrade was applied.
 - At the pre-publication review, infrastructure directories contained placeholders.
-  Task 2.2 below implements Docker; Kubernetes, CI/CD and monitoring deployment
-  remain future work and are intentionally excluded from this task.
+  Task 2.2 implements Docker and Task 2.3 adds local Kubernetes. CI/CD and
+  monitoring remain future work.
 - The client large-chunk warning remains a performance follow-up. Production
   liveness does not establish database readiness. No public deployment was attempted during that review; Task 2.2 below records
   local container verification.
@@ -272,15 +272,92 @@ for the existing Brevo and Cloudinary integrations (free tiers can be used). Pro
 approval still uses the existing authorized review process; the separate Admin
 frontend is intentionally excluded. HTTPS and a reviewed trusted-proxy policy are
 needed before exposing the app beyond loopback. These are deployment prerequisites,
-not failed local container checks. Kubernetes, CI/CD, public ingress and monitoring
-configuration were not implemented.
+not failed local container checks. Task 2.2 did not include Kubernetes, CI/CD,
+public ingress or monitoring.
 
 The local test containers/networks are stopped/removed after verification without
 removing volumes. Newly created test volumes `fixly-task22-review_postgres_data`
 (PostgreSQL 17 trial), `fixly-task22-pg18_postgres_data` (permission trial), and
 `fixly-task22-final_postgres_data` (successful verification) are retained. They hold
 only disposable task-created database state. No pre-existing volume was deleted,
-reset or upgraded. The ignored root `.env` retains the generated local test secrets;
-keep it private and unchanged while reusing those test volumes. The default
+reset or upgraded. Reusing those volumes requires the matching private `.env`
+from that test run. The default
 `docker compose up --build` uses the separate `fixly-phase2` project and its own
 new persistent volume, so the stopped test projects do not occupy its frontend port.
+
+## Task 2.3 Kubernetes orchestration
+
+Verified 2026-12-15 on Windows 11 with Docker Desktop, Minikube 1.39.0,
+Kubernetes 1.37.0 and containerd. One Ready node uses the Docker driver, two
+CPUs and 3072 MB. Follow the [PowerShell runbook](../README.md#task-23-kubernetes-orchestration)
+and [team interview guide](DEVOPS_INTERVIEW_GUIDE.md).
+
+| Workload | Copies | CPU request / limit per pod | Memory request / limit per pod |
+| --- | --- | --- | --- |
+| Nginx | 2 | 25m / 200m | 24 / 96 MiB |
+| Express | 1 | 200m / 900m | 256 / 768 MiB |
+| PostgreSQL | 1 | 150m / 700m | 192 / 512 MiB |
+| Migration Job | 1 while running | 200m / 900m | 256 / 512 MiB |
+
+Steady requests total 400m CPU and 496 MiB. This is a local smoke-test budget.
+Large uploads and concurrent media processing have not been load tested.
+PostgreSQL uses Recreate and a 2 GiB ReadWriteOnce claim at
+`/var/lib/postgresql`. TCP pg_isready gates startup while the init script
+creates the restricted login. The deployment script waits for the database
+and a successful Job before updating applications. Existing pods can serve
+during repeat migrations, so review future schema compatibility before updates.
+
+The script normalizes Windows line endings for `docker/postgres-init.sh` and
+adapts the Docker Nginx config to resolve the stable backend ClusterIP through
+pod DNS. Service names preserve the guarded Docker migration target.
+Startup and liveness use local HTTP endpoints. Backend readiness checks
+HTTP and SQL, and Nginx readiness checks the proxied health endpoint.
+An unavailable database can withdraw traffic without forcing API restarts.
+
+`src/Backend/src/app.js` starts reminders, notification delivery and periodic
+cleanup per process. The draft cleanup guard is process-local. Socket.IO uses
+the default in-memory adapter. Scaling could duplicate work or split rooms
+and polling sessions. Keep one backend with Recreate, including during updates.
+A surge-free rolling update alone could overlap a terminating worker. Expect
+brief downtime and client reconnects. Before scaling, coordinate workers and
+add a shared adapter and polling affinity. Nginx uses RollingUpdate with one
+surge pod and zero unavailable. Single-node local storage is not a backup.
+
+### Live verification
+
+| Check | Observed result |
+| --- | --- |
+| Host build and Minikube image list | Three local Fixly tags and postgres:18-bookworm loaded |
+| Namespace and workloads | fixly, two Ready frontend pods, one Ready backend, one Ready db, Job Complete |
+| Fresh and repeat Job | 51 migrations, eight categories, then no pending migrations and zero new categories |
+| Persistence | Bound claim, identical SHA-256 of sorted category IDs before and after db rollout and after reseeding |
+| Prisma | UTF-8 PostgreSQL 18+, fixly_app without superuser privilege |
+| Frontend Service forward | SPA root, onboarding, dashboard and JS asset checks passed |
+| Nginx proxy | Anonymous auth/me 401, logout Secure/HttpOnly/SameSite=Lax, polling and WebSocket open, anonymous socket rejected |
+| Diagnostics via forward and node-local NodePort | /health ok and /version v1.0.0 |
+| Repeat deployment | Recreate backend and frontend rolling revision 1 to 2 with the same images completed |
+| Replica recovery | Deleted one frontend pod, observed its replacement and two Ready replicas, repeated smoke test passed |
+
+Use `kubectl --context minikube -n fixly logs job/migrate` for seed results.
+For a repeat demonstration on this test instance, run the deploy script with
+`-SkipBuild -SkipLoad` and watch `kubectl --context minikube -n fixly get pods -w`
+in another terminal. The verification script opens and closes its own temporary
+loopback forward. It does not send email, create accounts or upload files.
+The same optional integration and Admin limitations as Compose apply.
+
+### Publication review and remaining work
+
+The review repeated deployment with the loaded images and checked a fresh
+isolated Compose database using the same Docker images. The Windows setup
+now handles CRLF environment templates and forces LF for the PostgreSQL
+init script. SQL errors stop initialization, and psql reads the app password
+from the environment without putting it in command arguments. The Kubernetes
+helper checks existing database credentials before updating Secrets.
+
+**Zero-downtime deployment remains pending.** The frontend rollout test used
+the same image. It does not prove uninterrupted service across releases.
+The single backend stops during replacement. Coordinate workers and Socket.IO
+before testing overlapping versions under traffic. Authenticated customer
+and provider journeys, including OTP, uploads, bidding, booking and private
+chat, were not exercised. Anonymous checks establish access controls and
+transport connectivity only.
