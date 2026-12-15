@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 
-let config = readFileSync(new URL('../.env.docker.example', import.meta.url), 'utf8');
+let config = readFileSync(new URL('../.env.docker.example', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 for (const key of ['POSTGRES_PASSWORD', 'APP_DB_PASSWORD', 'JWT_SECRET']) {
   config = config.replace(`${key}=\n`, `${key}=${randomBytes(32).toString('hex')}\n`);
 }

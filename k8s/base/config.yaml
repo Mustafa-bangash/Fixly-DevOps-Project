@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fixly-config
+  namespace: fixly
+data:
+  POSTGRES_DB: fixly_docker
+  POSTGRES_USER: postgres
+  NODE_ENV: production
+  PORT: "5000"
+  FIXLY_BIND_HOST: "0.0.0.0"
+  JWT_EXPIRES_IN: 7d
+  CLIENT_URL: http://localhost:8080
+  PROVIDER_BID_VERIFICATION_REQUIRED: "true"
+  JOB_JOURNEY_PREVIEW_ENABLED: "false"
+  BREVO_SENDER_NAME: Fixly
