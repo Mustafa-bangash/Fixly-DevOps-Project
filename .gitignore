@@ -73,3 +73,7 @@ uploads/
 *.sqlite3
 *.dump
 *.backup
+
+# Internal documentation kept locally
+docs/PHASE-2-READINESS.md
+docs/DEVOPS_INTERVIEW_GUIDE.md
