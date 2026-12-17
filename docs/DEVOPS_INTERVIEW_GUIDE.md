@@ -288,3 +288,36 @@ actual hosted Actions/GHCR/OIDC/unattended main releases remain unverified.
 - **Is there room for monitoring?** Flux measured about 54MB RAM, but Minikube's
   actual Docker cap is only 3.81GiB and host disk is 97% full. Resolve disk and
   memory planning before installing a bounded Prometheus/Grafana/Loki stack.
+
+## 9. GitOps tool installer failure (2026-12-17)
+
+The hosted `Validate GitOps release chart` step failed before chart validation.
+`tools.sh` used ripgrep (`rg`) to select the Flux checksum, and later the Cosign
+checksum, from upstream manifests. That runner did not have `rg`. The pipeline
+then sent no checksum lines to `sha256sum`, causing a second, misleading error.
+`set -o pipefail` correctly stopped the job, but did not explain the empty input.
+
+The installer now uses standard `awk` to select the exact artifact filename,
+requires a nonempty manifest and exactly one correctly formatted SHA256 entry,
+and then verifies the downloaded bytes with `sha256sum --check`. Helm receives
+the same input validation and retains verification of its whole checksum file.
+Missing/empty inputs produce an explicit checksum validation error. Pinned tool
+versions, verify-before-extract/install ordering, chart checks, signing policy
+and security gates remain in place. The offline installer regression suite runs
+in the existing chart-validation CI step before downloads.
+
+- **Why did it work locally but fail in CI?** Local tools can hide undeclared
+  dependencies. The failing runner lacked `rg`; scripts should use available
+  standard utilities or explicitly install required dependencies.
+- **Why use `awk` here?** Only exact filename selection is needed. Comparing the
+  filename field avoids an extra ripgrep dependency and regex wildcard matching
+  of dots in artifact names.
+- **Does `pipefail` validate input?** No. It propagates a failing pipeline command's
+  exit status. Explicit checks are still needed for useful missing-input errors.
+- **Is a checksum entry enough?** No. Its format must be valid, and the downloaded
+  bytes must match. Missing, duplicate, malformed or mismatched checksums fail.
+- **How do we test without downloads?** Create temporary real archives and checksum
+  manifests, mock only curl, and run the complete installer using a PATH without
+  `rg`. Verify success and failures for each tool before it can be installed.
+- **Does passing locally prove GitHub Actions is fixed?** No. Local regression and
+  chart validation provide evidence; a new hosted run must confirm the CI result.

@@ -856,3 +856,40 @@ verify the first main chart signature and migration/test results, then observe a
 second main release deploy by polling without manual commands. Verify failed
 hosted tests/scans publish no deployable signed chart. Actual GitHub, GHCR,
 keyless OIDC verification and unattended production app upgrades are **unverified**.
+
+## GitOps CI installer correction (2026-12-17)
+
+The reported hosted run failed in `Validate GitOps release chart` because
+`tools.sh` required unavailable `rg`. The empty pipeline input then caused the
+secondary `sha256sum` diagnostic. This is new hosted failure evidence; previous
+local results above remain historical and do not establish hosted acceptance.
+
+The fix uses standard `awk` filename selection and explicitly rejects missing or
+empty manifests, missing/duplicate artifact entries and malformed hashes before
+checksum verification. Flux, Helm and Cosign remain version-pinned and checksum
+verified before extraction/installation. Helm still checks its whole manifest.
+No chart validation, signature/OIDC policy, scan gate or deployment trust changed.
+`python3 k8s/gitops/test-tools.py` now runs in the existing CI chart step.
+
+Local verification of this correction:
+
+- Real `bash k8s/gitops/tools.sh`: passed with network access; all three
+  upstream artifact checksums verified and version commands reported Flux 2.8.3,
+  Helm 3.19.4 and Cosign 2.6.1. Tools were installed only under `/tmp/fixly-tools`.
+- Offline installer regression suite: passed (2 tests, including 18 negative
+  subcases across all three tools). Valid real archives install with no `rg` in
+  PATH; missing/empty manifests, missing entries, malformed hashes, duplicates
+  and mismatches reject the affected tool before installation.
+- `bash -n k8s/gitops/tools.sh k8s/gitops/install.sh`: passed.
+- Related installer/integration/prepare Python syntax and workflow YAML parsing:
+  passed; `git diff --check`: passed. This is not an actionlint rerun.
+- `HELM=/tmp/fixly-tools/helm python3 k8s/gitops/prepare.py --check`: passed using
+  checksum-verified Helm 3.19.4. Strict Helm lint/schema/render, app-only ownership,
+  digest/SHA binding, ordered hooks, invalid release rejection and OIDC policy
+  checks all passed. Helm only suggested adding a chart icon.
+
+The restricted environment's first download attempt failed DNS resolution;
+network-enabled local verification was then used. No cluster fixtures, app smoke
+checks or vulnerability scans were rerun for this installer-only change. No commit
+or push was made. A fresh hosted Actions run and real GHCR/OIDC release verification
+remain outstanding; local success must not be recorded as hosted success.

@@ -43,6 +43,7 @@ jobs:
           for file in k8s/*.mjs docker/*.mjs; do node --check "$file"; done
       - name: Validate GitOps release chart
         run: |
+          python3 k8s/gitops/test-tools.py
           bash k8s/gitops/tools.sh
           python3 -m pip install PyYAML==6.0.2
           HELM=/tmp/fixly-tools/helm python3 k8s/gitops/prepare.py --check
