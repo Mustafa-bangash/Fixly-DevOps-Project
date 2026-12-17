@@ -105,3 +105,186 @@ anonymous access, secure logout cookies and successful Socket.IO handshakes.
   migration Job adds missing categories without creating test users.
 - **Where are credentials?** `k8s/configure.mjs` reads ignored `.env.k8s`
   and creates Secrets. ConfigMaps carry public settings and startup files.
+
+## 6. Task 2.4 — CI/CD with GitHub Actions
+
+The initial deployment design in this section is historical. Section 7 records
+the current security fixes and GitOps recommendation for our personal public repo.
+
+CI means automatically checking a proposed code change. CD means delivering a
+validated build to the running system. Fixly uses GitHub Actions: a YAML workflow
+containing jobs, and steps inside each job. `needs` makes deployment wait for
+validation and publication. A failed lint, test or vulnerability scan stops it.
+
+A `pull_request` event runs CI before merge. A `push` to `main` runs CI and then
+publication/deployment; merging a PR creates that push. We do not use
+`pull_request_target`, which would expose a more privileged execution context.
+A runner is the machine executing a job. GitHub-hosted Ubuntu runners handle
+untrusted PR builds; a dedicated self-hosted Linux runner can reach local
+Minikube. It must remain offline until restricted workflow access is reviewed.
+An `if` condition or label alone is not a host security boundary.
+
+GHCR is GitHub Container Registry, where Docker images are stored. We publish
+backend, migration and frontend images. `latest` is a convenient moving label;
+the short commit tag connects a build to Git history. Both tags can be replaced,
+so the actual deployment uses `@sha256:...` digests identifying exact contents.
+A multi-stage Dockerfile builds with tools, then copies needed files into a
+smaller runtime image. Migration tools stay in a separate one-shot image.
+
+Trivy examines OS and application packages for known vulnerabilities. Our gate
+fails on HIGH or CRITICAL findings, including unfixed ones. A green scan does not
+prove an image has no vulnerabilities: databases and detection coverage change.
+`GITHUB_TOKEN` is a short-lived job credential; only main publication gets package
+write permission. GitHub Secrets hold sensitive workflow values when necessary.
+Masking is not permission control, and base64 Kubernetes Secret data is not
+encryption. This pipeline leaves DB/JWT/integration secrets in the local cluster.
+
+Automated deployment applies the existing Kubernetes resources, waits for the
+database, runs pending Prisma migrations, replaces the backend and rolls the UI,
+then verifies readiness, release images, API health/version, DB and Socket.IO.
+The database PVC and credentials survive releases. A failed migration prevents
+app replacement and needs investigation; rollback does not undo schema changes.
+
+- **Why CI before CD?** It prevents known failing changes from reaching users.
+- **Why do PRs not publish?** Publication needs write permissions and should only
+  distribute reviewed main builds.
+- **Why not run all jobs locally?** PR code could steal host credentials or alter
+  the cluster. Disposable hosted runners separate CI from the deployment host.
+- **How is the deployed version checked?** HTTP `/version` checks package version;
+  deployment annotations and pod image digests identify the exact commit/build.
+- **What happens when a scan fails?** Publishing and deployment stop. Investigate
+  and remediate the dependency/base image; do not silently bypass the gate.
+- **Are deployments zero downtime?** No. The backend uses one replica/Recreate;
+  sockets and background workers need coordination before replicas can overlap.
+- **What would enable zero downtime?** Shared Socket.IO adapter and polling session
+  routing, worker leadership or durable claims, graceful shutdown/draining,
+  backward-compatible schema changes, then continuous traffic and restart tests.
+- **Did GitHub Actions already run?** Local checks are separate evidence. Confirm
+  actual run URLs and job results after publishing and configuring the repository.
+- **Is this free?** The intended path uses public repository hosted Actions,
+  public GHCR and local Minikube. Runner access restrictions must be available
+  without upgrading; otherwise secure automatic deployment stays blocked.
+
+Use the Task 2.4 section in README for the exact setup sequence and the readiness
+report for observed local results. Earlier Git, Docker and Kubernetes stages above
+are retained.
+
+## 7. Task 2.4 follow-up — container security and deployment choice
+
+This section supersedes section 6's proposed self-hosted deployment architecture.
+The repository is public, personally owned and uses free resources. Runner groups
+are an organization/enterprise feature, so the proposed main-workflow restriction
+cannot be configured here. The active workflow now uses GitHub-hosted runners
+only and ends with `release-ready`. It does not deploy to Minikube. No runner was
+registered. The recommended replacement is the uninstalled
+[Flux GitOps proposal](GITOPS-PROPOSAL.md).
+
+The remaining blocking findings came from Debian packages in the Node Bookworm
+base, shared by backend and migration images. They were not npm application
+findings. Updating npm dependencies would not fix those OS packages. The backend
+Dockerfile now uses a digest-pinned Node 24 Alpine 3.23 base and installs fresh
+musl dependencies in every stage, with OpenSSL/CA certificates and package updates.
+It keeps the migration toolchain separate and final containers non-root. It does
+not copy Debian native modules into Alpine. Application dependencies and lockfiles
+stay unchanged; native modules and migrations must be tested after this OS change.
+See the readiness report for actual scan/test results rather than assuming an
+image is safe just because it is smaller.
+
+- **What is a CVE?** An identifier for a publicly recorded vulnerability. The
+  scanner links it to an affected package/version and its vendor's advisory data.
+- **Can a tiny Node app have many CVEs?** Yes. Its image also contains OS libraries
+  and tools inherited from the base image, even if application dependencies pass.
+- **How do we find the cause?** Read the package name, installed/fixed versions,
+  OS/library target, vendor status and image stage. Compare the inventory before
+  and after rebuilding; do not immediately run `npm audit fix --force`.
+- **What if the scanner says no fixed version?** The selected distribution may
+  defer or decline the fix. Test a supported base image with a different package
+  set, or wait for upstream remediation. Do not invent a fixed version or hide it.
+- **Why did we change Debian to Alpine?** To replace the affected Debian package
+  set with a minimal supported runtime. Alpine uses musl rather than glibc, so
+  Prisma, bcrypt, sharp and database migrations need compatibility verification.
+- **Is removing an unused package a suppression?** No. Actually removing vulnerable
+  code from the shipped image reduces exposure. Excluding its finding from Trivy
+  without removing or fixing the package would be a scan exception.
+- **Why remove npm from final images?** We invoke Node and Prisma directly. npm
+  is not needed there and brings its own dependencies. The build stage retains it.
+- **What is a digest pin?** A content address for the chosen image. It prevents a
+  tag changing the build unexpectedly; it still needs deliberate security updates.
+- **Does zero HIGH/CRITICAL mean completely secure?** No. It means the configured
+  scanner/database found no matching vulnerabilities at that time. It says nothing
+  about every application bug, every lower-severity finding or future CVEs.
+- **Why not use a personal self-hosted runner with `if: main`?** A malicious PR
+  can change the workflow and request the host. Labels and conditions are not
+  access controls, and the required runner-group boundary is unavailable here.
+- **What is pull-based GitOps?** A controller inside the cluster periodically
+  retrieves an approved desired release and reconciles it. GitHub CI does not
+  need the cluster's kubeconfig or a machine that can execute arbitrary PR jobs.
+- **What must the GitOps release contain?** One coherent release with all three
+  image digests, source SHA, ordered migration and post-deployment tests. Signed
+  source verification must restrict the trusted repository/main workflow.
+- **Does GitOps automatically make migrations safe?** No. Hook ordering, serialized
+  operations, compatible schema changes, backup and failure recovery still need
+  implementation and testing. Our proposal is not an executed deployment system.
+
+- **Can a scanner finding overstate exposure?** Yes. Source-package attribution
+  can identify code that a distribution did not ship in that binary. Check vendor
+  advisories and reachability; document the evidence. We kept the gate unchanged
+  and replaced the affected package set rather than suppressing the finding.
+
+Observed follow-up results: the remaining backend/migration HIGH/CRITICAL counts
+fell from 10 each to zero; frontend stayed at zero. All 22 backend tests passed
+both on the host and inside Node 24 Alpine. Lint, Prisma validation and frontend
+build checks passed. Docker and Minikube migrations/full smoke checks, including
+bcrypt/sharp, passed with credentials and persistent storage preserved. GitHub
+Actions/GHCR execution and the proposed GitOps automation remain unverified.
+
+## 8. Task 2.4 — implemented Flux GitOps (2026-12-17)
+
+This supersedes earlier proposal-only statements. The [runbook](GITOPS-PROPOSAL.md)
+contains exact setup/recovery commands; [readiness](PHASE-2-READINESS.md) records
+local evidence and resource limits. Flux is installed and local fixtures pass;
+actual hosted Actions/GHCR/OIDC/unattended main releases remain unverified.
+
+- **What is pull-based CD?** Flux inside Minikube polls GHCR and applies a verified
+  release. GitHub does not need network access or credentials for Kubernetes.
+- **Where is desired state?** Reviewed source lives in Git; CI packages app desired
+  state into an immutable signed OCI Helm chart. Locally administered Flux policy
+  selects verified releases. This design does not write image updates into Git.
+- **What makes a release deployable?** All tests/builds and unchanged Trivy scans
+  succeed, all three images publish, and the complete digest-pinned chart is signed
+  by this repository's exact main workflow using GitHub OIDC.
+- **Why image digests?** A digest identifies exact content. A mutable latest tag
+  could point to different bytes later. The signed chart binds three digests and
+  the full source commit into one release.
+- **What if someone uploads an unsigned chart?** Source verification fails, and
+  the installed app remains. A newer unsigned chart may block selection until a
+  newer signed release is published; verification is never disabled to recover.
+- **Why not store a signing key?** GitHub OIDC enables short-lived keyless signing;
+  Flux checks issuer and exact repository/workflow/main identity.
+- **How do migrations run first?** Helm waits for a release-specific
+  pre-install/pre-upgrade migration Job before changing workloads. A failed Job
+  stalls the release. Old code can run during migration, so schema compatibility
+  is still necessary.
+- **What if health tests fail?** Flux marks the release unhealthy. The updated app
+  may already be running. We do not automatically undo schema changes or uninstall;
+  an operator diagnoses the failure and promotes a corrected release.
+- **Does Helm own the database?** No. DB, PVC, credentials and app config remain
+  outside chart ownership. The release account cannot modify DB/PVC/Secrets/RBAC.
+- **Does Flux require cluster-admin?** Our bootstrap admin installs CRDs once;
+  running controllers use a namespace Role and Helm impersonates one restricted
+  release account. We removed upstream cluster-wide controller bindings.
+- **What is drift?** A manual change to a chart-managed object differs from desired
+  state. Flux detected and repaired ConfigMap drift in our local integration test.
+- **How is recovery tested?** A disposable signed local fixture tested failed
+  migration blocking updates, failed health tests, and a corrected successful
+  release. This does not prove a real GitHub keyless release deployed.
+- **What remains manual?** Normal PR review/merge and initial GitHub/package setup;
+  releases then reconcile automatically. Schema-failure diagnosis, compatibility
+  decisions and emergency recovery stay deliberate operator work.
+- **Is deployment zero downtime?** No: backend remains single replica/Recreate.
+  Shared socket state, correct polling affinity, safe worker overlap, graceful
+  shutdown and tested multi-replica rollout are prerequisites. Some workers already
+  have DB claims/locks; inspect them rather than assuming all are unsafe.
+- **Is there room for monitoring?** Flux measured about 54MB RAM, but Minikube's
+  actual Docker cap is only 3.81GiB and host disk is 97% full. Resolve disk and
+  memory planning before installing a bounded Prometheus/Grafana/Loki stack.

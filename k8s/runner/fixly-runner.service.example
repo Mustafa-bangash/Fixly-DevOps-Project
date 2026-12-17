@@ -1,0 +1,22 @@
+# RETIRED: unavailable runner-group boundary for this personal public repo. DO NOT INSTALL.
+# Review before installing. No runner is registered or started by this repository.
+[Unit]
+Description=Dedicated Fixly deployment runner
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=fixly-runner
+Group=fixly-runner
+WorkingDirectory=/opt/fixly-runner
+ExecStart=/opt/fixly-runner/run.sh
+Environment=KUBECONFIG=/var/lib/fixly-runner/kubeconfig
+Environment=HOME=/var/lib/fixly-runner
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/fixly-runner /var/lib/fixly-runner
+Restart=no
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+# prepare.py supplies the complete, digest-pinned release. No credentials belong here.
+release:
+  sha: ""
+images:
+  backend: ""
+  frontend: ""
+  migration: ""

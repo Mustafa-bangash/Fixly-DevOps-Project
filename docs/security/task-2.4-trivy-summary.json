@@ -1,0 +1,368 @@
+{
+  "verified_date": "2026-12-16",
+  "tool": "Trivy",
+  "tool_version": "0.69.3",
+  "scope": {
+    "scanners": [
+      "vuln"
+    ],
+    "severity": [
+      "HIGH",
+      "CRITICAL"
+    ],
+    "ignore_unfixed": false,
+    "exceptions": []
+  },
+  "database": {
+    "Version": 2,
+    "NextUpdate": "2026-12-17T13:30:35.417983616Z",
+    "UpdatedAt": "2026-12-16T13:30:35.417983816Z",
+    "DownloadedAt": "2026-12-16T14:44:25.155937346Z"
+  },
+  "images": {
+    "backend": {
+      "before": {
+        "image_id": "sha256:c5f0984a7e3cbb8c0adf38b58db273853ab881fd0285d6df0e1cff009888e2e9",
+        "os": {
+          "Family": "debian",
+          "Name": "12.15"
+        },
+        "counts": {
+          "HIGH": 9,
+          "CRITICAL": 1
+        },
+        "gate_exit_code": 1,
+        "findings": [
+          {
+            "cve": "CVE-2026-91094",
+            "package": "dpkg",
+            "installed_version": "1.21.23",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-91094"
+          },
+          {
+            "cve": "CVE-2026-41992",
+            "package": "gzip",
+            "installed_version": "1.12-1",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-41992"
+          },
+          {
+            "cve": "CVE-2026-54369",
+            "package": "libacl1",
+            "installed_version": "2.3.1-3",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-54369"
+          },
+          {
+            "cve": "CVE-2026-16742",
+            "package": "libsystemd0",
+            "installed_version": "252.39-1~deb12u2",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-16742"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "libtinfo6",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2026-16742",
+            "package": "libudev1",
+            "installed_version": "252.39-1~deb12u2",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-16742"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "ncurses-base",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "ncurses-bin",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2026-9538",
+            "package": "perl-base",
+            "installed_version": "5.36.0-7+deb12u4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-9538"
+          },
+          {
+            "cve": "CVE-2023-45853",
+            "package": "zlib1g",
+            "installed_version": "1:1.2.13.dfsg-1+deb12u1",
+            "fixed_version": null,
+            "severity": "CRITICAL",
+            "vendor_status": "will_not_fix",
+            "origin_target": "fixly-backend:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2023-45853"
+          }
+        ]
+      },
+      "after": {
+        "image_id": "sha256:f444068c078aad3716c1428395e59336ef479757cb1a4176fed7fd6072ebba45",
+        "os": {
+          "Family": "alpine",
+          "Name": "3.23.8"
+        },
+        "counts": {
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "gate_exit_code": 0,
+        "findings": []
+      }
+    },
+    "migrate": {
+      "before": {
+        "image_id": "sha256:fc441cd77ae0c9e002962519699ea8e871bfd2014607d95215e1262c4a5b1d84",
+        "os": {
+          "Family": "debian",
+          "Name": "12.15"
+        },
+        "counts": {
+          "HIGH": 9,
+          "CRITICAL": 1
+        },
+        "gate_exit_code": 1,
+        "findings": [
+          {
+            "cve": "CVE-2026-91094",
+            "package": "dpkg",
+            "installed_version": "1.21.23",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-91094"
+          },
+          {
+            "cve": "CVE-2026-41992",
+            "package": "gzip",
+            "installed_version": "1.12-1",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-41992"
+          },
+          {
+            "cve": "CVE-2026-54369",
+            "package": "libacl1",
+            "installed_version": "2.3.1-3",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-54369"
+          },
+          {
+            "cve": "CVE-2026-16742",
+            "package": "libsystemd0",
+            "installed_version": "252.39-1~deb12u2",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-16742"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "libtinfo6",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2026-16742",
+            "package": "libudev1",
+            "installed_version": "252.39-1~deb12u2",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-16742"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "ncurses-base",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2025-69720",
+            "package": "ncurses-bin",
+            "installed_version": "6.4-4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "affected",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2025-69720"
+          },
+          {
+            "cve": "CVE-2026-9538",
+            "package": "perl-base",
+            "installed_version": "5.36.0-7+deb12u4",
+            "fixed_version": null,
+            "severity": "HIGH",
+            "vendor_status": "fix_deferred",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2026-9538"
+          },
+          {
+            "cve": "CVE-2023-45853",
+            "package": "zlib1g",
+            "installed_version": "1:1.2.13.dfsg-1+deb12u1",
+            "fixed_version": null,
+            "severity": "CRITICAL",
+            "vendor_status": "will_not_fix",
+            "origin_target": "fixly-migrate:security-before (debian 12.15)",
+            "origin_class": "os-pkgs",
+            "advisory": "https://avd.aquasec.com/nvd/cve-2023-45853"
+          }
+        ]
+      },
+      "after": {
+        "image_id": "sha256:d8713aabeac37f4d1702f4a5cd7887645b316e5a4adbf116868f83b774d0e2ee",
+        "os": {
+          "Family": "alpine",
+          "Name": "3.23.8"
+        },
+        "counts": {
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "gate_exit_code": 0,
+        "findings": []
+      }
+    },
+    "frontend": {
+      "before": {
+        "image_id": "sha256:c19959766ffc9f667336ed01209275294377edc9621b5d82ab34d332c12a1d88",
+        "os": {
+          "Family": "alpine",
+          "Name": "3.23.3"
+        },
+        "counts": {
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "gate_exit_code": 0,
+        "findings": []
+      },
+      "after": {
+        "image_id": "sha256:c19959766ffc9f667336ed01209275294377edc9621b5d82ab34d332c12a1d88",
+        "os": {
+          "Family": "alpine",
+          "Name": "3.23.3"
+        },
+        "counts": {
+          "HIGH": 0,
+          "CRITICAL": 0
+        },
+        "gate_exit_code": 0,
+        "findings": []
+      }
+    }
+  },
+  "compose_rebuilds": {
+    "backend": {
+      "image_id": "sha256:2c4994041f94e4938d5c6987d73fea347a7d67925e747bb3fd4ad4280a8f7b1c",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.23.8"
+      },
+      "counts": {
+        "HIGH": 0,
+        "CRITICAL": 0
+      },
+      "gate_exit_code": 0
+    },
+    "migrate": {
+      "image_id": "sha256:fcff033df969098fc6d94da6b18ba9992c2d1ec11802a5de70ca45751c29c665",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.23.8"
+      },
+      "counts": {
+        "HIGH": 0,
+        "CRITICAL": 0
+      },
+      "gate_exit_code": 0
+    },
+    "frontend": {
+      "image_id": "sha256:be261493283a8f57bc3dc8fa1504f710dd6b456bc7d3dfa46f13160224178932",
+      "os": {
+        "Family": "alpine",
+        "Name": "3.23.3"
+      },
+      "counts": {
+        "HIGH": 0,
+        "CRITICAL": 0
+      },
+      "gate_exit_code": 0
+    }
+  }
+}

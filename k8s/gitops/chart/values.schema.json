@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "release",
+    "images"
+  ],
+  "properties": {
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sha"
+      ],
+      "properties": {
+        "sha": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$"
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "frontend",
+        "migration"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"
+        },
+        "frontend": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"
+        },
+        "migration": {
+          "type": "string",
+          "pattern": "^ghcr\\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"
+        }
+      }
+    }
+  }
+}

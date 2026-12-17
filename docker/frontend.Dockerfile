@@ -9,6 +9,11 @@ ENV VITE_API_URL=/api
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.28-alpine AS runtime
+USER root
+# Optional upstream modules pin the old server ABI; this proxy uses none of them.
+RUN apk del nginx-module-geoip nginx-module-image-filter nginx-module-njs nginx-module-xslt \
+    && apk add --upgrade --no-cache nginx \
+    && apk upgrade --no-cache
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 USER 101
