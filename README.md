@@ -533,3 +533,65 @@ Never change the generated passwords against an initialized volume. Secrets are
 accessible to authorized cluster readers. Never share secret dumps. Back up before
 schema changes. Use `minikube stop` to pause the whole local cluster. Deleting the
 namespace, PVC or profile can destroy the database.
+
+## Task 2.4 — CI/CD and Flux continuous deployment
+
+Implemented locally on `feature/cicd-pipeline` (2026-12-17), without committing,
+pushing or merging. The [implementation and operator runbook](docs/GITOPS-PROPOSAL.md)
+contains exact GitHub setup, trust policy and recovery commands. Earlier scan and
+pipeline results are retained in [Phase 2 readiness](docs/PHASE-2-READINESS.md).
+
+Protected main → GitHub-hosted tests/builds → unchanged Trivy HIGH/CRITICAL gate
+(unfixed included) → GHCR images → one versioned Helm chart binding all three
+image digests and source SHA → GitHub OIDC/Cosign signature → Flux pulls and
+verifies → migration hook → app rollout → release health test. No automated Git
+commits, self-hosted runners, incoming cluster API, PAT or Kubernetes credentials
+in Actions are required. Public packages permit anonymous cluster pulls.
+
+Flux 2.8.3 source/helm controllers are running in `fixly-gitops`, with digest-pinned
+images and namespace-scoped controller permissions. The application chart uses a
+restricted release account; PostgreSQL, its PVC, app config and existing Secrets
+remain externally owned. Migration failure blocks workload changes. Health failure
+marks the release failed; automatic uninstall/schema rollback/retry is disabled.
+Backend remains one replica/Recreate, so deployments have downtime.
+
+```bash
+bash k8s/gitops/tools.sh
+export PATH=/tmp/fixly-tools:$PATH
+HELM=/tmp/fixly-tools/helm python3 k8s/gitops/prepare.py --check
+bash k8s/gitops/install.sh
+python3 k8s/gitops/test-local.py
+minikube kubectl -- -n fixly-gitops get ocirepositories,helmreleases
+flux reconcile source oci fixly-release -n fixly-gitops --context=minikube
+flux reconcile helmrelease fixly -n fixly-gitops --context=minikube
+bash k8s/verify.sh
+```
+
+Run bootstrap only against the existing configured Minikube. `deploy.sh` now
+requires Flux suspension before operator recovery to avoid competing writers.
+Local tests verified unsigned-source rejection, signed fixture acceptance, Flux
+installation/drift repair, migration-before-update failure behavior, failed health
+tests and corrected-release recovery. The actual chart health hook passed against
+the current local app images: native modules, DB access, 8 categories, 51 migrations,
+SPA/assets, health/version, authorization/cookies and Socket.IO.
+
+**Not yet verified:** hosted Actions execution, public GHCR publication, real
+GitHub OIDC signatures and automatic main-to-cluster app updates. The production
+source currently reports GHCR DENIED until the new chart package is published and
+public. The app remains healthy at `http://192.168.49.2:31255`.
+
+Manual GitHub setup after reviewing/merging normally: retain main protections and
+required checks; require PR `validate` and `pr-images`; allow the pinned Actions
+and explicit package/OIDC permissions; make all three image packages plus
+`fixly-devops-project-charts/fixly-app` public and grant this repository package
+Write access if not inherited. Add no secrets. Then verify a first main release,
+and observe a second reviewed main release deploy on the polling interval without
+manual reconciliation. See the [exact five-step checklist](docs/GITOPS-PROPOSAL.md#exact-manual-github-configuration-not-performed).
+
+Capacity: Flux reserves 200m CPU/256Mi RAM total and measured about 54MB RAM.
+All node requests total 1450m/972Mi, but **Docker actually caps Minikube at 3.81GiB**,
+although Kubernetes advertises host memory. Observed cluster usage was 1.70GiB;
+host disk is 97% full (about 8.3GiB free). CPU/memory requests leave room for a small
+future stack, but disk and real container memory need addressing before promising
+Prometheus/Grafana/Loki capacity. No monitoring was installed. Business logic and
+the original FYP repository were not modified in this continuation.

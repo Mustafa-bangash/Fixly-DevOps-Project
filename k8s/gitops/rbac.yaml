@@ -1,0 +1,92 @@
+# Bootstrap-only policy. The signed app chart cannot change any of these objects.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: fixly-release, namespace: fixly-gitops}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: fixly-release-storage, namespace: fixly-gitops}
+rules:
+  - apiGroups: ['']
+    resources: [secrets]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: fixly-release-storage, namespace: fixly-gitops}
+subjects: [{kind: ServiceAccount, name: fixly-release, namespace: fixly-gitops}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: fixly-release-storage}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: fixly-release, namespace: fixly}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [backend, frontend]
+    verbs: [update, patch, delete]
+  - apiGroups: ['']
+    resources: [services, configmaps, pods]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [services, configmaps]
+    verbs: [create]
+  - apiGroups: ['']
+    resources: [services]
+    resourceNames: [backend, frontend]
+    verbs: [update, patch, delete]
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [nginx, fixly-release-test]
+    verbs: [update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: fixly-release, namespace: fixly}
+subjects: [{kind: ServiceAccount, name: fixly-release, namespace: fixly-gitops}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: fixly-release}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: fixly-health, namespace: fixly}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: fixly-health, namespace: fixly}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [backend, frontend]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: fixly-health, namespace: fixly}
+subjects: [{kind: ServiceAccount, name: fixly-health, namespace: fixly}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: fixly-health}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: fixly-controller-impersonation, namespace: fixly-gitops}
+rules:
+  - apiGroups: ['']
+    resources: [serviceaccounts]
+    resourceNames: [fixly-release]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: fixly-controller-impersonation, namespace: fixly-gitops}
+subjects: [{kind: ServiceAccount, name: helm-controller, namespace: fixly-gitops}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: fixly-controller-impersonation}

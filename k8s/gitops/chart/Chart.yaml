@@ -1,0 +1,8 @@
+apiVersion: v2
+name: fixly-app
+description: Fixly app release; database, credentials and GitOps policy are externally owned
+type: application
+version: 0.0.0
+appVersion: 1.0.0
+annotations:
+  org.opencontainers.image.source: https://github.com/Mustafa-bangash/Fixly-DevOps-Project

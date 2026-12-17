@@ -1,0 +1,51 @@
+# Trust policy is applied locally by the operator, never shipped in the app chart.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: fixly-release
+  namespace: fixly-gitops
+spec:
+  interval: 1m
+  timeout: 2m
+  url: oci://ghcr.io/mustafa-bangash/fixly-devops-project-charts/fixly-app
+  ref:
+    semver: '>=0.1.1 <1.0.0'
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token[.]actions[.]githubusercontent[.]com$'
+        subject: '^https://github[.]com/Mustafa-bangash/Fixly-DevOps-Project/[.]github/workflows/cicd[.]yml@refs/heads/main$'
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: fixly
+  namespace: fixly-gitops
+spec:
+  interval: 1m
+  timeout: 5m
+  releaseName: fixly
+  targetNamespace: fixly
+  storageNamespace: fixly-gitops
+  serviceAccountName: fixly-release
+  chartRef:
+    kind: OCIRepository
+    name: fixly-release
+  install:
+    createNamespace: false
+    disableTakeOwnership: true
+    strategy: {name: RemediateOnFailure}
+    remediation: {retries: 0, remediateLastFailure: false}
+  upgrade:
+    disableTakeOwnership: true
+    cleanupOnFail: false
+    strategy: {name: RemediateOnFailure}
+    remediation: {retries: 0, remediateLastFailure: false}
+  test:
+    enable: true
+    ignoreFailures: false
+  driftDetection:
+    mode: enabled

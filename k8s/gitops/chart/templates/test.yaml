@@ -1,0 +1,48 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fixly-test-r{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: fixly
+    fixly.dev/hook: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: hook-succeeded
+    fixly.dev/revision: {{ .Values.release.sha | quote }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: fixly-health
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: verify
+          image: {{ .Values.images.backend | quote }}
+          imagePullPolicy: IfNotPresent
+          command: [node, /app/gitops-test.mjs]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          envFrom:
+            - configMapRef: {name: fixly-config}
+            - secretRef: {name: database-url}
+          env:
+            - {name: EXPECTED_REVISION, value: {{ .Values.release.sha | quote }}}
+            - {name: EXPECTED_VERSION, value: {{ printf "v%s" .Chart.AppVersion | quote }}}
+            - {name: EXPECTED_BACKEND_IMAGE, value: {{ .Values.images.backend | quote }}}
+            - {name: EXPECTED_FRONTEND_IMAGE, value: {{ .Values.images.frontend | quote }}}
+          volumeMounts:
+            - {name: test, mountPath: /app/gitops-test.mjs, subPath: verify.mjs, readOnly: true}
+      volumes:
+        - name: test
+          configMap: {name: fixly-release-test, defaultMode: 0444}

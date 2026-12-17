@@ -1,0 +1,14 @@
+{{- range $name := list "backend" "frontend" }}
+{{- $app := $.Files.Get (printf "base/%s.yaml" $name) | fromYaml }}
+{{- $_ := set $app.spec.template.metadata "annotations" (dict "fixly.dev/revision" $.Values.release.sha) }}
+{{- if eq $name "frontend" }}
+{{- $_ := set $app.spec.template.metadata.annotations "checksum/nginx" ($.Files.Get "nginx.conf" | sha256sum) }}
+{{- end }}
+{{- $container := index $app.spec.template.spec.containers 0 }}
+{{- $_ := set $container "image" (index $.Values.images $name) }}
+{{- $_ := set $container "imagePullPolicy" "IfNotPresent" }}
+---
+{{ toYaml $app }}
+---
+{{ $.Files.Get (printf "base/service-%s.yaml" $name) }}
+{{- end }}

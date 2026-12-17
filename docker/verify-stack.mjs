@@ -1,13 +1,14 @@
 // Non-destructive stack smoke check (database queries are read-only). Run from the repository root with Node >=22.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { kubectlCommand, kubectlArgs } from '../k8s/kubectl.mjs';
 
 const project = process.env.COMPOSE_PROJECT_NAME || 'fixly-phase2';
 const origin = process.env.FIXLY_TEST_ORIGIN || 'http://localhost:8080';
 function execService(service, ...args) {
   const kubernetes = process.argv.includes('--minikube');
   const command = kubernetes
-    ? ['kubectl', '--context', 'minikube', '-n', 'fixly', 'exec', 'deployment/' + service, '--']
+    ? [...kubectlCommand, ...kubectlArgs, 'exec', 'deployment/' + service, '--']
     : ['docker', 'compose', '-p', project, 'exec', '-T', service];
   const result = spawnSync(command[0], [...command.slice(1), ...args], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(result.stderr || 'Service command failed');
@@ -17,6 +18,23 @@ for (const service of ['backend', 'frontend']) {
   const uid = execService(service, 'id', '-u');
   assert.notEqual(uid, '0', `${service} must not run as root`);
 }
+// Exercise native binaries after base/libc changes without creating users or DB rows.
+const native = execService('backend', 'node', '--input-type=module', '-e', `
+  import assert from 'node:assert/strict';
+  import bcrypt from 'bcrypt';
+  import sharp from 'sharp';
+  const hash = await bcrypt.hash('synthetic-native-probe', 4);
+  assert.equal(await bcrypt.compare('synthetic-native-probe', hash), true);
+  assert.equal(await bcrypt.compare('different-probe', hash), false);
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3,
+    background: { r: 20, g: 40, b: 60 } } }).png().toBuffer();
+  const { info } = await sharp(png).jpeg().toBuffer({ resolveWithObject: true });
+  assert.equal(info.format, 'jpeg');
+  assert.equal(info.width, 2);
+  assert.equal(info.height, 2);
+  console.log('native modules ready');
+`);
+assert.equal(native, 'native modules ready', 'bcrypt and sharp must work on the shipped libc');
 const database = execService('backend', 'node', '--input-type=module', '-e', `
   import { prisma } from './src/config/prisma.js';
   try {
@@ -73,5 +91,5 @@ await new Promise((resolve, reject) => {
   };
   socket.onerror = () => { clearTimeout(timer); reject(new Error('WebSocket handshake failed')); };
 });
-console.log('PASS: non-root services, PostgreSQL/Prisma, category seed, migrations, SPA/assets, API authorization, health/version, Socket.IO polling and WebSocket.');
+console.log('PASS: non-root services, bcrypt/sharp native binaries, PostgreSQL/Prisma, category seed, migrations, SPA/assets, API authorization, health/version, Socket.IO polling and WebSocket.');
 console.log(`Database: ${db.count} categories, ${db.migrations} applied migrations.`);
