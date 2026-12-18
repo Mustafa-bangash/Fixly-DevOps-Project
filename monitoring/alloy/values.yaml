@@ -1,0 +1,95 @@
+controller:
+  type: deployment
+  replicas: 1
+
+rbac:
+  create: true
+  namespaces:
+    - fixly
+  rules:
+    - apiGroups: [""]
+      resources: ["pods"]
+      verbs: ["get", "list", "watch"]
+    - apiGroups: [""]
+      resources: ["pods/log"]
+      verbs: ["get"]
+
+crds:
+  create: false
+
+configReloader:
+  enabled: false
+
+alloy:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+  configMap:
+    content: |
+      logging {
+        level = "info"
+        format = "logfmt"
+      }
+
+      discovery.kubernetes "fixly_pods" {
+        role = "pod"
+
+        namespaces {
+          names = ["fixly"]
+        }
+      }
+
+      discovery.relabel "fixly_logs" {
+        targets = discovery.kubernetes.fixly_pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          regex = "backend|frontend|db"
+          action = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label = "namespace"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label = "pod"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label = "container"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label = "app"
+        }
+      }
+
+      loki.source.kubernetes "fixly" {
+        targets = discovery.relabel.fixly_logs.output
+        forward_to = [loki.process.fixly.receiver]
+      }
+
+      loki.process "fixly" {
+        stage.drop {
+          expression = "(?i)(authorization|password|passwd|secret|token|cookie|database_url|postgres(ql)?://|[a-z0-9._%+-]+@[a-z0-9.-]+)"
+          drop_counter_reason = "sensitive_keyword"
+        }
+
+        forward_to = [loki.write.local.receiver]
+      }
+
+      loki.write "local" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }

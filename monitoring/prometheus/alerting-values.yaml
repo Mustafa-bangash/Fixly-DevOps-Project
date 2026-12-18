@@ -1,0 +1,60 @@
+alertmanager:
+  enabled: true
+
+  persistence:
+    enabled: true
+    size: 128Mi
+
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  config:
+    route:
+      receiver: local-receiver
+      group_by:
+        - alertname
+        - namespace
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 1h
+
+    receivers:
+      - name: local-receiver
+
+serverFiles:
+  alerting_rules.yml:
+    groups:
+      - name: fixly-alerts
+        rules:
+          - alert: FixlyBackendMetricsDown
+            expr: absent(up{namespace="fixly",service="backend-metrics"} == 1)
+            for: 1m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Fixly backend metrics target is unavailable"
+              description: "Prometheus cannot scrape any healthy Fixly backend metrics target."
+
+          - alert: FixlyDeploymentUnavailable
+            expr: max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace="fixly"}) < max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="fixly"})
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Fixly deployment has unavailable replicas"
+              description: "Deployment {{ $labels.deployment }} has fewer available replicas than expected."
+
+          - alert: FixlyHighHTTPErrorRate
+            expr: sum(rate(fixly_http_requests_total{namespace="fixly",status_code=~"5.."}[2m])) / sum(rate(fixly_http_requests_total{namespace="fixly"}[2m])) > 0.05
+            for: 2m
+            labels:
+              severity: warning
+              namespace: fixly
+            annotations:
+              summary: "Fixly backend HTTP error rate is high"
+              description: "More than five percent of backend HTTP requests are returning server errors."

@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-metrics
+  namespace: fixly
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: "/metrics"
+    prometheus.io/port: "9464"
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - name: metrics
+      port: 9464
+      targetPort: 9464
