@@ -22,8 +22,9 @@ import repairRequestRoutes from "./routes/repairRequestRoutes.js";
 import { createBookingRouter } from "./routes/bookingRoutes.js";
 import providerRequestRoutes from "./routes/providerRequestRoutes.js";
 
-export function createApp({ clientOrigin = process.env.CLIENT_URL, admin } = {}) {
+export function createApp({ clientOrigin = process.env.CLIENT_URL, admin, metricsMiddleware } = {}) {
   const app = express();
+  if (metricsMiddleware) app.use(metricsMiddleware);
   app.use(diagnosticsRouter);
   app.use(cookieParser());
   app.use("/api/admin", createAdminApp(admin));

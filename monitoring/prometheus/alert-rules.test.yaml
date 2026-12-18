@@ -1,0 +1,88 @@
+rule_files:
+  - /etc/config/alerting_rules.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: Backend metrics failure and recovery
+    interval: 30s
+    input_series:
+      - series: 'up{namespace="fixly",service="backend-metrics"}'
+        values: '1 0 0 0 0 1 1'
+
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: FixlyBackendMetricsDown
+        exp_alerts: []
+
+      - eval_time: 1m
+        alertname: FixlyBackendMetricsDown
+        exp_alerts: []
+
+      - eval_time: 2m
+        alertname: FixlyBackendMetricsDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Fixly backend metrics target is unavailable"
+              description: "Prometheus cannot scrape any healthy Fixly backend metrics target."
+
+      - eval_time: 3m
+        alertname: FixlyBackendMetricsDown
+        exp_alerts: []
+
+  - name: Deployment replica failure and recovery
+    interval: 30s
+    input_series:
+      - series: 'kube_deployment_spec_replicas{namespace="fixly",deployment="frontend"}'
+        values: '2 2 2 2 2 2 2 2 2'
+      - series: 'kube_deployment_status_replicas_available{namespace="fixly",deployment="frontend"}'
+        values: '2 1 1 1 1 1 1 2 2'
+
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FixlyDeploymentUnavailable
+        exp_alerts: []
+
+      - eval_time: 3m
+        alertname: FixlyDeploymentUnavailable
+        exp_alerts:
+          - exp_labels:
+              namespace: fixly
+              deployment: frontend
+              severity: critical
+            exp_annotations:
+              summary: "Fixly deployment has unavailable replicas"
+              description: "Deployment frontend has fewer available replicas than expected."
+
+      - eval_time: 4m
+        alertname: FixlyDeploymentUnavailable
+        exp_alerts: []
+
+  - name: High HTTP error rate and recovery
+    interval: 30s
+    input_series:
+      - series: 'fixly_http_requests_total{namespace="fixly",method="GET",status_code="200"}'
+        values: '0 9 18 27 36 45 54 64 74 84 94 104'
+      - series: 'fixly_http_requests_total{namespace="fixly",method="GET",status_code="500"}'
+        values: '0 1 2 3 4 5 6 6 6 6 6 6'
+
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FixlyHighHTTPErrorRate
+        exp_alerts: []
+
+      - eval_time: 3m
+        alertname: FixlyHighHTTPErrorRate
+        exp_alerts:
+          - exp_labels:
+              namespace: fixly
+              severity: warning
+            exp_annotations:
+              summary: "Fixly backend HTTP error rate is high"
+              description: "More than five percent of backend HTTP requests are returning server errors."
+
+      - eval_time: 5m
+        alertname: FixlyHighHTTPErrorRate
+        exp_alerts: []

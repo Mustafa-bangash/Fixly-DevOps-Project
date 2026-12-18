@@ -10,6 +10,7 @@ import { cleanReviewUploads } from "./services/reviewService.js";
 import http from "http";
 import { Server } from "socket.io";
 import { createApp } from "./createApp.js";
+import { createHttpMetrics, startMetricsServer } from "./monitoring/metrics.js";
 import { startCustomerModerationNotifications } from "./admin/customers/notifications.js";
 import { startProviderModerationNotifications } from "./admin/providers/notifications.js";
 import { initializeAdmin } from "./admin/index.js";
@@ -21,7 +22,8 @@ import { cleanRepairEvidence } from "./services/repairEvidenceService.js";
 import { runDraftCleanup } from "./services/draftCleanupService.js";
 
 const admin = await initializeAdmin();
-const app = createApp({ admin });
+const metrics = createHttpMetrics();
+const app = createApp({ admin, metricsMiddleware: metrics.middleware });
 
 const PORT = process.env.PORT || 5000;
 
@@ -91,5 +93,6 @@ runScheduledCleanup();
 setInterval(runScheduledCleanup, 5 * 60 * 1000).unref();
 
 server.listen(PORT, process.env.FIXLY_BIND_HOST, () => {
+  startMetricsServer(metrics.registry);
   console.log(`Server running on port ${PORT}`);
 });

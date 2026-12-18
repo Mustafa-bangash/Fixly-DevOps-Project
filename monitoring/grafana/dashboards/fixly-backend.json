@@ -1,0 +1,115 @@
+{
+  "id": null,
+  "uid": "fixly-backend",
+  "title": "Fixly Backend HTTP Monitoring",
+  "tags": ["fixly", "backend", "http"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-5m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Requests Since Backend Start",
+      "type": "stat",
+      "gridPos": {"h": 5, "w": 8, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "sum(fixly_http_requests_total{namespace=\"fixly\"})",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "options": {"graphMode": "none", "colorMode": "none"}
+    },
+    {
+      "id": 2,
+      "title": "HTTP 5xx Error Rate (Last 2m)",
+      "type": "stat",
+      "gridPos": {"h": 5, "w": 8, "x": 8, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "100 * (sum(rate(fixly_http_requests_total{namespace=\"fixly\",status_code=~\"5..\"}[2m])) or vector(0)) / sum(rate(fixly_http_requests_total{namespace=\"fixly\"}[2m]))",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"unit": "percent", "decimals": 1},
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "colorMode": "none"}
+    },
+    {
+      "id": 3,
+      "title": "Backend Metrics Target",
+      "type": "stat",
+      "gridPos": {"h": 5, "w": 8, "x": 16, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "up{namespace=\"fixly\",service=\"backend-metrics\"}",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {"text": "UP", "color": "green"},
+                "0": {"text": "DOWN", "color": "red"}
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {"graphMode": "none", "colorMode": "value"}
+    },
+    {
+      "id": 4,
+      "title": "HTTP Request Rate",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 5},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "sum(rate(fixly_http_requests_total{namespace=\"fixly\"}[2m]))",
+          "legendFormat": "Requests per second",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"min": 0, "unit": "reqps"},
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "title": "HTTP Response Latency (P95)",
+      "type": "timeseries",
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 5},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(fixly_http_request_duration_seconds_bucket{namespace=\"fixly\"}[2m])))",
+          "legendFormat": "P95 latency",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {"unit": "s", "min": 0},
+        "overrides": []
+      }
+    }
+  ]
+}
