@@ -103,7 +103,7 @@ Alloy and Loki are absent, so Alloy-to-Loki ingestion could not be verified.
   At 23:50, r3 completed and Flux began replacing app replicas. The backend's
   Recreate strategy caused a measured HTTP 502 interval while its replacement
   image downloaded. Full automatic rollout success is not
-  established by the successful CI run. Flux configuration was left unchanged.
+  established by the successful CI run. See the temporary recovery intervention below.
 - Confirm final HelmRelease readiness and a second reviewed main release deploying
   automatically; verify deployed backend metrics, dashboards and log ingestion.
 - Demonstrate authenticated customer/provider journeys and any teacher-specific
@@ -114,6 +114,7 @@ Alloy and Loki are absent, so Alloy-to-Loki ingestion could not be verified.
 
 - [Frontend browser screenshot](evidence/kubernetes-recovery/frontend.png)
 - [Health endpoint browser screenshot](evidence/kubernetes-recovery/health.png)
+- [Prometheus live `up` query screenshot](evidence/kubernetes-recovery/prometheus.png)
 - [Timestamped command evidence](evidence/kubernetes-recovery/verification.txt)
 
 No secrets, application records, or Grafana passwords are included in evidence.
@@ -123,3 +124,73 @@ Both initial Helm commands exceeded their 150-second readiness wait while images
 were downloading. Resources and PVCs were retained; no uninstall or repeated pod
 restarts were attempted. A Helm wait timeout alone does not establish whether the
 pods later become healthy. Final checks follow in the submission update.
+
+At 23:53 PKT Prometheus became 2/2 Ready. Its `/-/ready` endpoint returned
+`Prometheus Server is Ready.` and `/api/v1/query?query=up` returned success with
+seven healthy targets: API server, node, cAdvisor, CoreDNS, both Flux controllers,
+and Prometheus itself. Browser evidence was captured and visually reviewed.
+The local port-forward exposes **http://localhost:9090/** while its process runs.
+
+## Failed automatic upgrade and temporary application fallback
+
+At 23:55 PKT the Flux HelmRelease reported `Ready=False`: upgrade to chart
+`0.6.1+d45cb27539e7` timed out waiting for backend/frontend deployments. The
+replacement backend was still downloading and application requests had failed.
+To prioritize a demonstrable app, the operator temporarily suspended this
+HelmRelease and restored only the backend image to the cached, previously verified
+digest. This is an intentional runtime deviation from GitOps, not a successful
+deployment of the new release. No database rollback, migration reversal, PVC
+change or source manifest edit was performed.
+
+The never-ready replacement backend remained Terminating during its image pull,
+blocking the Recreate deployment. After waiting, only that stateless pod
+`backend-f97c45574-d9wkd` was force-deleted once to permit the cached backend to
+start. PostgreSQL and monitoring pods/PVCs were not deleted. This was a targeted
+exception, not a loop of individual pod restarts.
+
+```bash
+kubectl --context minikube -n fixly-gitops patch helmrelease fixly \
+  --type merge -p '{"spec":{"suspend":true}}'
+kubectl --context minikube -n fixly set image deployment/backend \
+  backend=ghcr.io/mustafa-bangash/fixly-devops-project-backend@sha256:60f2311ad5d430ed3e52e14a04a0f4b8a3f39a25411a63a0c15b5f5d923b6712
+```
+
+After submission, inspect the failed release and image pull, verify compatibility,
+and deliberately reconcile the intended release before resuming normal updates.
+Do not simply unsuspend during the demonstration. Resumption uses
+`kubectl --context minikube -n fixly-gitops patch helmrelease fixly --type merge -p '{"spec":{"suspend":false}}'`
+after those checks. Final fallback verification is recorded below.
+
+## Review and handoff
+
+Recovery evidence is on branch `docs/minikube-recovery-submission` in
+[PR #5](https://github.com/Mustafa-bangash/Fixly-DevOps-Project/pull/5).
+The documentation diff and screenshots were reviewed locally. Main branch
+protection requires one independent approving review, which remains required
+before merge. The PR is deliberately left open for that review.
+
+## Final verification at 23:56–23:57 PKT
+
+- Backend 1/1, frontend 2/2 and PostgreSQL 1/1 Ready; node Ready.
+- `/health` returned HTTP 200 with `{"status":"ok"}` after the fallback.
+- `bash k8s/verify.sh` passed again against the final state: 8 categories,
+  51 migrations, database/native modules, SPA/assets, authorization and Socket.IO.
+  Frontend uses the newly downloaded release image; backend uses the cached digest
+  documented above. This combination passed the smoke suite.
+- Original PostgreSQL PVC remains Bound to the same PV. Both new monitoring
+  PVCs are Bound. No PVC was deleted or replaced.
+- Prometheus is 2/2 Ready and its live query API works. Grafana remains
+  PodInitializing while downloading its image; its UI and data source connectivity
+  are **not verified**. No Grafana success screenshot is claimed.
+- Alloy/Loki are absent; ingestion is unverified. Backend metrics remain
+  unavailable with the fallback image. Optional exporters/dashboards/alerting were
+  not restored or demonstrated.
+- Flux HelmRelease is suspended after its failed upgrade. Automatic CD is paused.
+  Host storage is 97% used (about 7.7 GB free).
+- PR checks `validate` and `pr-images` passed for the initial evidence commit;
+  subsequent updates trigger another run. Independent approval remains required.
+
+Final artifacts: [browser screenshot](evidence/kubernetes-recovery/frontend-final.png),
+[final command evidence](evidence/kubernetes-recovery/final-verification.txt),
+[smoke output](evidence/kubernetes-recovery/final-smoke.txt),
+[Prometheus/PVC evidence](evidence/kubernetes-recovery/monitoring-verification.txt).

@@ -1,0 +1,26 @@
+job.batch/migrate condition met
+deployment "db" successfully rolled out
+deployment "backend" successfully rolled out
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "frontend" rollout to finish: 1 old replicas are pending termination...
+deployment "frontend" successfully rolled out
+PASS: non-root services, bcrypt/sharp native binaries, PostgreSQL/Prisma, category seed, migrations, SPA/assets, API authorization, health/version, Socket.IO polling and WebSocket.
+Database: 8 categories, 51 applied migrations.
+NAME                            READY   STATUS      RESTARTS      AGE
+pod/backend-c6b964f68-h6bmz     1/1     Running     0             28s
+pod/db-86b9b975bd-96n6c         1/1     Running     3 (11m ago)   2d4h
+pod/frontend-769d8ccf44-d8jm6   1/1     Running     0             6m38s
+pod/frontend-769d8ccf44-hzggx   1/1     Running     0             14s
+pod/migrate-mwwsk               0/1     Completed   0             2d3h
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+service/backend    ClusterIP   10.98.248.206   <none>        5000/TCP         2d4h
+service/db         ClusterIP   10.109.44.129   <none>        5432/TCP         2d4h
+service/frontend   NodePort    10.96.32.138    <none>        8080:31255/TCP   2d4h
+
+NAME                                  STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/postgres-data   Bound    pvc-ff061134-8f16-4f5e-b519-be95b2b76d33   2Gi        RWO            standard       <unset>                 2d4h
+
+NAME                         STATUS     COMPLETIONS   DURATION   AGE
+job.batch/fixly-migrate-r2   Failed     0/1           23h        23h
+job.batch/migrate            Complete   1/1           9s         2d3h
