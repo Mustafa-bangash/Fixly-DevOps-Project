@@ -1,0 +1,21 @@
+2026-12-18T23:54:22.374549+05:00
+$ kubectl --context minikube --request-timeout=10s -n monitoring get pods,pvc -o wide
+NAME                                     READY   STATUS            RESTARTS   AGE     IP            NODE       NOMINATED NODE   READINESS GATES
+pod/grafana-5b6798f98f-8f5dw             0/1     PodInitializing   0          6m15s   10.244.0.18   minikube   <none>           <none>
+pod/prometheus-server-65588c8776-ll9v7   2/2     Running           0          6m23s   10.244.0.17   minikube   <none>           <none>
+
+NAME                                      STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE     VOLUMEMODE
+persistentvolumeclaim/grafana             Bound    pvc-8550ddc2-723b-47be-b301-19e3867f97a9   1Gi        RWO            standard       <unset>                 6m15s   Filesystem
+persistentvolumeclaim/prometheus-server   Bound    pvc-a7a77ea6-33a4-441c-99ce-bd01ea407ad7   1Gi        RWO            standard       <unset>                 6m23s   Filesystem
+
+
+exit=0
+$ curl --fail --max-time 5 -sS http://127.0.0.1:9090/-/ready
+Prometheus Server is Ready.
+
+
+exit=0
+$ curl --fail --max-time 5 -sSG --data-urlencode query=up http://127.0.0.1:9090/api/v1/query
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"up","app":"source-controller","app_kubernetes_io_component":"source-controller","app_kubernetes_io_instance":"fixly-gitops","app_kubernetes_io_part_of":"flux","app_kubernetes_io_version":"v2.8.3","instance":"10.244.0.8:8080","job":"kubernetes-pods","namespace":"fixly-gitops","node":"minikube","pod":"source-controller-c7d466f95-87wf6","pod_template_hash":"c7d466f95"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","beta_kubernetes_io_arch":"amd64","beta_kubernetes_io_os":"linux","instance":"minikube","job":"kubernetes-nodes-cadvisor","kubernetes_io_arch":"amd64","kubernetes_io_hostname":"minikube","kubernetes_io_os":"linux","metrics_path":"/metrics/cadvisor","minikube_k8s_io_commit":"7a9f6a841470a207de8cf4bafcccee0969d8ba10","minikube_k8s_io_name":"minikube","minikube_k8s_io_primary":"true","minikube_k8s_io_updated_at":"2026_11_02T11_34_35_0700","minikube_k8s_io_version":"v1.39.0"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","beta_kubernetes_io_arch":"amd64","beta_kubernetes_io_os":"linux","instance":"minikube","job":"kubernetes-nodes","kubernetes_io_arch":"amd64","kubernetes_io_hostname":"minikube","kubernetes_io_os":"linux","minikube_k8s_io_commit":"7a9f6a841470a207de8cf4bafcccee0969d8ba10","minikube_k8s_io_name":"minikube","minikube_k8s_io_primary":"true","minikube_k8s_io_updated_at":"2026_11_02T11_34_35_0700","minikube_k8s_io_version":"v1.39.0"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","instance":"10.244.0.3:9153","job":"kubernetes-service-endpoints","k8s_app":"kube-dns","kubernetes_io_cluster_service":"true","kubernetes_io_name":"CoreDNS","namespace":"kube-system","node":"minikube","service":"kube-dns"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","instance":"192.168.49.2:8443","job":"kubernetes-api-servers"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","instance":"localhost:9090","job":"prometheus"},"value":[1797620062.649,"1"]},{"metric":{"__name__":"up","app":"helm-controller","app_kubernetes_io_component":"helm-controller","app_kubernetes_io_instance":"fixly-gitops","app_kubernetes_io_part_of":"flux","app_kubernetes_io_version":"v2.8.3","instance":"10.244.0.11:8080","job":"kubernetes-pods","namespace":"fixly-gitops","node":"minikube","pod":"helm-controller-8f75bd5c8-nbw42","pod_template_hash":"8f75bd5c8"},"value":[1797620062.649,"1"]}]}}
+
+exit=0

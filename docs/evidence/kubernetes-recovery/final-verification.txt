@@ -1,0 +1,39 @@
+2026-12-18T23:56:51.606074+05:00
+$ kubectl --context minikube --request-timeout=10s get nodes -o wide
+NAME       STATUS   ROLES           AGE   VERSION   INTERNAL-IP    EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION              CONTAINER-RUNTIME
+minikube   Ready    control-plane   46d   v1.37.0   192.168.49.2   <none>        Debian GNU/Linux 12 (bookworm)   6.8.0-149-generic (amd64)   containerd://2.3.4
+
+
+exit=0
+$ kubectl --context minikube --request-timeout=10s -n fixly get pods,pvc -o wide
+NAME                            READY   STATUS      RESTARTS      AGE     IP            NODE       NOMINATED NODE   READINESS GATES
+pod/backend-c6b964f68-h6bmz     1/1     Running     0             34s     10.244.0.21   minikube   <none>           <none>
+pod/db-86b9b975bd-96n6c         1/1     Running     3 (11m ago)   2d4h    10.244.0.15   minikube   <none>           <none>
+pod/frontend-769d8ccf44-d8jm6   1/1     Running     0             6m44s   10.244.0.19   minikube   <none>           <none>
+pod/frontend-769d8ccf44-hzggx   1/1     Running     0             20s     10.244.0.22   minikube   <none>           <none>
+pod/migrate-mwwsk               0/1     Completed   0             2d3h    <none>        minikube   <none>           <none>
+
+NAME                                  STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE    VOLUMEMODE
+persistentvolumeclaim/postgres-data   Bound    pvc-ff061134-8f16-4f5e-b519-be95b2b76d33   2Gi        RWO            standard       <unset>                 2d4h   Filesystem
+
+
+exit=0
+$ kubectl --context minikube --request-timeout=10s -n monitoring get pods,pvc -o wide
+NAME                                     READY   STATUS            RESTARTS   AGE     IP            NODE       NOMINATED NODE   READINESS GATES
+pod/grafana-5b6798f98f-8f5dw             0/1     PodInitializing   0          8m45s   10.244.0.18   minikube   <none>           <none>
+pod/prometheus-server-65588c8776-ll9v7   2/2     Running           0          8m53s   10.244.0.17   minikube   <none>           <none>
+
+NAME                                      STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE     VOLUMEMODE
+persistentvolumeclaim/grafana             Bound    pvc-8550ddc2-723b-47be-b301-19e3867f97a9   1Gi        RWO            standard       <unset>                 8m45s   Filesystem
+persistentvolumeclaim/prometheus-server   Bound    pvc-a7a77ea6-33a4-441c-99ce-bd01ea407ad7   1Gi        RWO            standard       <unset>                 8m53s   Filesystem
+
+
+exit=0
+$ curl --fail --max-time 5 -sS http://192.168.49.2:31255/health
+{"status":"ok"}
+
+exit=0
+$ curl --fail --max-time 5 -sS http://192.168.49.2:31255/version
+{"version":"v1.0.0"}
+
+exit=0
