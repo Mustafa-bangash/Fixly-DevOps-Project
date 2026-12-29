@@ -77,3 +77,5 @@ uploads/
 # Internal documentation kept locally
 docs/PHASE-2-READINESS.md
 docs/DEVOPS_INTERVIEW_GUIDE.md
+
+/.fixly-aws/

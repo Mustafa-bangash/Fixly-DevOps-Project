@@ -1,0 +1,5 @@
+# Local Minikube only. The host-backed volume shares disk usage with Docker.
+# Keep write throttling enabled. Restore the default after freeing disk space.
+singleBinary:
+  extraArgs:
+    - -ingester.wal-disk-full-threshold=0.935
