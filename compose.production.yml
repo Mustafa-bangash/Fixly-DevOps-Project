@@ -1,0 +1,27 @@
+# Use on a separate server with a fresh .env and a DNS name pointing to it.
+name: fixly-production
+services:
+  backend:
+    environment:
+      PROVIDER_BID_VERIFICATION_REQUIRED: "true"
+      CLIENT_URL: https://${FIXLY_HOST:?Set FIXLY_HOST to the public DNS name}
+  migrate:
+    environment:
+      PROVIDER_BID_VERIFICATION_REQUIRED: "true"
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "https://${FIXLY_HOST:?Set FIXLY_HOST}", "--to", "frontend:8080"]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks: [application]
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
